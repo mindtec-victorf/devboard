@@ -28,17 +28,18 @@ struct App {
     port: u16,
 }
 
-/// Returns the embedded page file and content type of an exact static path (`/`, `/index.html`, `/app.js`, `/app.css`, `/fonts/nunito-sans.woff2`, `/favicon.svg`, `/agent-icons.js`).
-fn static_file(path: &str) -> Option<(&'static str, &'static str)> {
-    Some(match path {
-        "/" | "/index.html" => ("index.html", "text/html; charset=utf-8"),
-        "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
-        "/app.css" => ("app.css", "text/css; charset=utf-8"),
-        "/fonts/nunito-sans.woff2" => ("fonts/nunito-sans.woff2", "font/woff2"),
-        "/favicon.svg" => ("favicon.svg", "image/svg+xml"),
-        "/agent-icons.js" => ("agent-icons.js", "text/javascript; charset=utf-8"),
+/// Returns the embedded page file name and content type for a static path: `/` and `/index.html` give `index.html`; `/favicon.svg`, `/agent-icons.js` and any file under `/js/`, `/css/`, `/fonts/` or `/backgrounds/` give that file, typed by its extension (text types in UTF-8); anything else is None.
+fn static_file(path: &str) -> Option<(String, String)> {
+    let name = match path {
+        "/" | "/index.html" => "index.html",
+        "/favicon.svg" => "favicon.svg",
+        "/agent-icons.js" => "agent-icons.js",
+        p if ["/js/", "/css/", "/fonts/", "/backgrounds/"].iter().any(|d| p.starts_with(d)) && !p.contains("..") => &p[1..],
         _ => return None,
-    })
+    };
+    let mime = mime_guess::from_path(name).first_or_octet_stream();
+    let ctype = if mime.type_() == "text" || mime.subtype() == "javascript" { format!("{}; charset=utf-8", mime.essence_str().replace("application/javascript", "text/javascript")) } else { mime.essence_str().to_string() };
+    Some((name.to_string(), ctype))
 }
 
 /// Returns the page languages: `en` first, then the other embedded `i18n/<lang>.json` names sorted.
@@ -204,7 +205,7 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
 /// Serves GET routes (see the HTTP API section of the compatibility contract).
 async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: HeaderMap) -> Response {
     if let Some((name, ctype)) = static_file(path) {
-        if let Some(f) = Web::get(name) {
+        if let Some(f) = Web::get(&name) {
             return Response::builder().status(200).header("Content-Type", ctype).header("Cache-Control", "no-store").body(Body::from(f.data.into_owned())).expect("response");
         }
     }
