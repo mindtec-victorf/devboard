@@ -1,0 +1,1 @@
+{"cwd": "outside", "stdin": "{\"hook_event_name\": \"SessionStart\", \"cwd\": \"{tmp}/outside\"}", "run": ["hook"]}

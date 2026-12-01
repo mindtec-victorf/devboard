@@ -1,0 +1,5 @@
+{
+  "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"<devboard>\\nNew on board p since your last turn:\\n- card 1 is assigned to agent:codex: Login\\n</devboard>\"}}\n",
+  "stderr": "",
+  "code": 0
+}

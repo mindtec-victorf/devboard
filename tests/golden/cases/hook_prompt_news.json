@@ -1,0 +1,1 @@
+{"env": {"DEVBOARD_AGENT": "codex"}, "setup": [["init", "p", "--title", "Project", "--repo", "{repo}"], ["add", "1", "--title", "Login", "--for", "agent:codex"], ["add", "2", "--title", "Deploy", "--block", "x"]], "stdin": "{\"hook_event_name\": \"UserPromptSubmit\", \"cwd\": \"{repo}\", \"session_id\": \"ab/c:1\"}", "run": ["hook"]}

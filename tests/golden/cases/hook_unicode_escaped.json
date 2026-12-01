@@ -1,0 +1,1 @@
+{"setup": [["init", "p", "--title", "Projeto A\u00e7\u00e3o", "--repo", "{repo}"], ["add", "1", "--title", "Revis\u00e3o \u00b7 \u2713", "--for", "agent"]], "stdin": "{\"hook_event_name\": \"SessionStart\", \"cwd\": \"{repo}\", \"session_id\": \"s1\"}", "run": ["hook"]}

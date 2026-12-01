@@ -538,6 +538,30 @@ pub fn run(cli: Cli) -> Result<()> {
             let n = crate::migrate::export::rebuild(&mut db)?;
             out(&format!("rebuilt messages, claims and attachments from {n} events\n"));
         }
+        Cmd::Hint { c: _, cwd } => {
+            let here = cwd.map(PathBuf::from).unwrap_or_else(|| ctx.cwd.clone());
+            if let Ok(Some(line)) = crate::cli::hook::hint(&ctx.home, &here) {
+                out(&format!("{line}\n"));
+            }
+        }
+        Cmd::Hook { c: _ } => {
+            let mut stdin = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut stdin);
+            if let Ok(Some(line)) = crate::cli::hook::hook(&ctx.home, &stdin, &ctx.cwd) {
+                out(&format!("{line}\n"));
+            }
+        }
+        Cmd::SetupAgent { c: _, agent, project, print } => {
+            let cli = crate::cli::hook::cli_invocation();
+            if print {
+                out(&format!("{}\n", crate::cli::setup_agent::snippet(&cli)));
+                return Ok(());
+            }
+            let home = crate::model::paths::home_dir().unwrap_or_default();
+            let project = project.map(PathBuf::from).unwrap_or_else(|| ctx.cwd.clone());
+            let path = crate::cli::setup_agent::setup(&agent, &home, &project, &cli)?;
+            out(&format!("devboard instructions written to {}\n", path.display()));
+        }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }
     Ok(())

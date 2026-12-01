@@ -1,0 +1,5 @@
+{
+  "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"<devboard>\\nBoard p: 2 cards (0 in progress, 1 blocked) \\u00b7 1 assigned to agents here \\u2014 <CLI> summary\\n</devboard>\"}}\n",
+  "stderr": "",
+  "code": 0
+}

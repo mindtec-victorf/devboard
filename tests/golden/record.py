@@ -21,7 +21,7 @@ ETAG_JSON = re.compile(r'"etag": "[0-9a-f]{12}"')
 SHA = re.compile(r"sha1 [0-9a-f]{12}")
 SRC = re.compile(r"apply:[0-9a-f]{8}")
 UNTIL_TS = re.compile(r'"until_ts": [0-9.e+]+')
-CLI = re.compile(r"(?:python3 \S*devboard\.py|bash \"[^\"]*scripts/devboard\"|devboard(?= summary))")
+CLI = re.compile(r"(?:python3 \"?\S*?devboard\.py\"?|bash \"[^\"]*scripts/devboard\"|bash \S*scripts/devboard|devboard(?= summary))")
 
 
 def cli_07() -> Path:
@@ -63,7 +63,7 @@ def run_case(case: dict, cli_argv: list[str]) -> dict:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(expand(content, tmp), encoding="utf-8", newline="")
         env = {k: v for k, v in os.environ.items() if k not in CLEARED}
-        env.update(DEVBOARD_HOME=str(tmp / "home"), DEVBOARD_NOTIFY="0", TZ="America/Sao_Paulo",
+        env.update(DEVBOARD_HOME=str(tmp / "home"), DEVBOARD_NOTIFY="0", TZ="America/Sao_Paulo", DEVBOARD_LAUNCHER="/opt/devboard/scripts/devboard",
                    HOME=str(tmp / "userhome"), PYTHONIOENCODING="utf-8")
         env.update({k: expand(v, tmp) for k, v in case.get("env", {}).items()})
         cwd = tmp / case.get("cwd", "repo")

@@ -23,7 +23,7 @@ fn normalize(text: &str, tmp: &Path) -> String {
         (r"sha1 [0-9a-f]{12}", "sha1 <SHA>"),
         (r"apply:[0-9a-f]{8}", "apply:<SRC>"),
         (r#""until_ts": [0-9.e+]+"#, r#""until_ts": <UTS>"#),
-        (r#"(?:python3 \S*devboard\.py|bash "[^"]*scripts/devboard"|devboard( summary))"#, "<CLI>${1}"),
+        (r#"(?:python3 "?\S*?devboard\.py"?|bash "[^"]*scripts/devboard"|bash \S*scripts/devboard|devboard( summary))"#, "<CLI>${1}"),
     ];
     for (pat, rep) in rules {
         let re = Regex::new(pat).unwrap();
@@ -88,6 +88,7 @@ fn run_case(case: &Value) -> (String, String, i32) {
         ("DEVBOARD_HOME".into(), tmp.join("home").to_string_lossy().into_owned()),
         ("DEVBOARD_NOTIFY".into(), "0".into()),
         ("TZ".into(), "America/Sao_Paulo".into()),
+        ("DEVBOARD_LAUNCHER".into(), "/opt/devboard/scripts/devboard".into()),
         ("HOME".into(), tmp.join("userhome").to_string_lossy().into_owned()),
     ];
     if let Some(extra) = case.get("env").and_then(Value::as_object) {
