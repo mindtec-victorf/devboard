@@ -46,7 +46,7 @@ devboard replaces that with a board:
 - 📎 **Attachments.** PRDs, screenshots, PDFs and videos, with previews
 - 🧾 **Full history.** Every change records who made it and when; `devboard audit` checks nothing was edited by hand
 - 🏠 **All your projects on one screen,** grouped by repository, with archiving
-- 🔒 **Local and private.** Plain files in `~/.devboard`, a page on `127.0.0.1`, no account, no cloud
+- 🔒 **Local and private.** One SQLite file plus plain card texts in `~/.devboard`, a page on `127.0.0.1`, no account, no cloud
 - 🌍 **In your language:** English, Spanish, French, German, Italian, Japanese, Simplified Chinese
 - 🪶 **One binary.** Written in Rust, no runtime to install; data in one SQLite file
 
@@ -235,14 +235,12 @@ In Claude Code you can set them in `settings.json`, under `"env"`.
 Everything is plain files under `~/.devboard`, never inside your repositories:
 
 ```
-~/.devboard/<board>/board.json         board title, linked folders, columns
-~/.devboard/<board>/cards/<id>.json    card fields
+~/.devboard/devboard.db                boards, cards and their append-only history (SQLite)
 ~/.devboard/<board>/cards/<id>.md      long text: goal, context, checklist, decisions
-~/.devboard/<board>/cards/<id>.jsonl   history (append-only)
 ~/.devboard/<board>/files/<id>/        attachments
 ```
 
-Back it up, sync it, or keep it in a private Git repository.
+Back it up by copying the folder, or keep a readable copy with `devboard export --format files --to <folder>`.
 
 </details>
 
