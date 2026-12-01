@@ -62,3 +62,17 @@ fn short_upload_leaves_nothing() {
     let rec = b.attach_stream(&mut db, "1", "../../etc/pass\u{0}wd", &mut ok, 3, "human", None).unwrap();
     assert_eq!((rec["name"].as_str(), rec["by"].as_str()), (Some("passwd"), Some("human")));
 }
+
+#[test]
+fn audit_detects_drift() {
+    let t = tempfile::tempdir().unwrap();
+    let (home, repo) = (t.path().join("home"), t.path().to_path_buf());
+    dev(&home, &repo, &["init", "p", "--title", "P", "--repo", "."], &[]);
+    dev(&home, &repo, &["add", "1", "--title", "A", "--next", "x"], &[]);
+    let conn = rusqlite::Connection::open(home.join("devboard.db")).unwrap();
+    let json: String = conn.query_row("SELECT json FROM cards WHERE id = '1'", [], |r| r.get(0)).unwrap();
+    conn.execute("UPDATE cards SET json = ?1 WHERE id = '1'", [json.replace("\"x\"", "\"edited\"")]).unwrap();
+    drop(conn);
+    let (out, _, code) = dev(&home, &repo, &["audit"], &[]);
+    assert_eq!((out.as_str(), code), ("1: next\n1 card(s) edited outside devboard.py\n", 1));
+}

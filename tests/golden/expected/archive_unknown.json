@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: board 'nope' not found (devboard.py boards lists them)\n",
+  "code": 2
+}

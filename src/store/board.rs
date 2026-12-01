@@ -96,6 +96,11 @@ impl Board {
         Ok(Board { id: id.to_string(), meta, dir })
     }
 
+    /// Returns the board metadata (id, title, repos, columns, template, created, and links when present).
+    pub fn meta(&self) -> &Map<String, Value> {
+        &self.meta
+    }
+
     /// Returns the path of a card's text file: `<home>/<board>/cards/<card>.md`.
     pub fn md_path(&self, cid: &str) -> PathBuf {
         self.dir.join("cards").join(format!("{cid}.md"))

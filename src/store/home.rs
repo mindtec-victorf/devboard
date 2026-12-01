@@ -83,3 +83,8 @@ pub fn pick(db: Option<&Db>, home: &Path, board: Option<&str>, cwd: &Path) -> Re
         }
     }
 }
+
+/// Opens any board by id: a regular board from the database; fails like `Board::open`.
+pub fn open_any(db: &Db, bid: &str) -> Result<Board> {
+    Board::open(&db.conn, &db.home, bid)
+}

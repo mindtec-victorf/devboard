@@ -33,6 +33,30 @@ impl BoardError {
     }
 }
 
+impl BoardError {
+    /// Returns the bare message of an error (without the `error: ` or `conflict: ` prefix); empty for `Findings`.
+    pub fn message(&self) -> String {
+        match self {
+            BoardError::Findings => String::new(),
+            BoardError::Usage(m) | BoardError::NotFound(m) | BoardError::ReadOnly(m) | BoardError::Claimed(m) | BoardError::Io(m) | BoardError::Conflict(m, _) => m.clone(),
+        }
+    }
+
+    /// Returns the error as devboard 0.7 printed an exception in error rows and HTTP 500 bodies: `<Python class name>: <message>` (BoardError, NotFound, ReadOnly, Claimed, Conflict); an I/O message that already starts with a class name such as `ValueError:` is returned unchanged.
+    pub fn python_message(&self) -> String {
+        let class = match self {
+            BoardError::NotFound(_) => "NotFound",
+            BoardError::ReadOnly(_) => "ReadOnly",
+            BoardError::Claimed(_) => "Claimed",
+            BoardError::Conflict(..) => "Conflict",
+            BoardError::Io(m) if m.split_once(": ").is_some_and(|(c, _)| c.ends_with("Error")) => return m.clone(),
+            BoardError::Io(_) => "OSError",
+            _ => "BoardError",
+        };
+        format!("{class}: {}", self.message())
+    }
+}
+
 impl fmt::Display for BoardError {
     /// Writes the same text as `render`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

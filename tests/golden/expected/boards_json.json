@@ -1,0 +1,5 @@
+{
+  "stdout": "[\n  {\n    \"id\": \"p\",\n    \"kind\": \"board\",\n    \"archived\": false,\n    \"title\": \"Project\",\n    \"cards\": 2,\n    \"done\": 1,\n    \"group\": \"<TMP>/repo\",\n    \"group_name\": \"repo\",\n    \"group_label\": \"<TMP>/repo\",\n    \"counts\": {\n      \"todo\": 0,\n      \"blocked\": 0,\n      \"doing\": 1,\n      \"final\": 0,\n      \"done\": 1\n    },\n    \"avg\": 70,\n    \"messages_open\": 0,\n    \"requests_open\": 0,\n    \"updated\": \"<TS>\"\n  },\n  {\n    \"id\": \"q\",\n    \"kind\": \"board\",\n    \"archived\": false,\n    \"title\": \"Q\",\n    \"cards\": 0,\n    \"done\": 0,\n    \"group\": null,\n    \"group_name\": null,\n    \"group_label\": null,\n    \"counts\": {\n      \"todo\": 0,\n      \"blocked\": 0,\n      \"doing\": 0,\n      \"final\": 0,\n      \"done\": 0\n    },\n    \"avg\": null,\n    \"messages_open\": 0,\n    \"requests_open\": 0,\n    \"updated\": \"<TS>\"\n  }\n]\n",
+  "stderr": "",
+  "code": 0
+}

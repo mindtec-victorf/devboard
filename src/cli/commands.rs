@@ -363,6 +363,64 @@ pub fn run(cli: Cli) -> Result<()> {
             }
             out(&s);
         }
+        Cmd::Boards { c, all } => {
+            let db = ctx.ro()?;
+            let rows: Vec<Map<String, Value>> = crate::store::admin::overview(db.as_ref())?
+                .into_iter()
+                .filter(|r| all || !r.get("archived").and_then(Value::as_bool).unwrap_or(false))
+                .collect();
+            if c.json {
+                out(&json_out(&Value::Array(rows.into_iter().map(Value::Object).collect())));
+                return Ok(());
+            }
+            let mut s = String::new();
+            for r in &rows {
+                let (id, kind, title) = (py_str(&r["id"]), py_str(&r["kind"]), py_str(&r["title"]));
+                if r.get("archived").and_then(Value::as_bool).unwrap_or(false) {
+                    s.push_str(&format!("{id}  {kind}  archived — {title}\n"));
+                } else if let Some(e) = r.get("error").filter(|e| crate::model::py::truthy(Some(e))) {
+                    s.push_str(&format!("{id}  {kind}  error: {}\n", py_str(e)));
+                } else {
+                    s.push_str(&format!("{id}  {kind}  {} cards, {} done — {title}\n", py_str(&r["cards"]), py_str(&r["done"])));
+                }
+            }
+            if rows.is_empty() {
+                s.push_str("no boards yet (devboard.py init <id> --title ... --repo <folder>)\n");
+            }
+            out(&s);
+        }
+        Cmd::Archive { c, id } => {
+            let mut db = ctx.rw()?;
+            crate::store::admin::set_archived(&mut db, &id, true, &by_of(&c))?;
+            out(&format!("board {id} archived (devboard.py unarchive {id} brings it back)\n"));
+        }
+        Cmd::Unarchive { c, id } => {
+            let mut db = ctx.rw()?;
+            crate::store::admin::set_archived(&mut db, &id, false, &by_of(&c))?;
+            out(&format!("board {id} is active again\n"));
+        }
+        Cmd::Validate { c } => {
+            let db = ctx.ro()?;
+            let b = board_of(&ctx, db.as_ref(), &c)?;
+            let probs = b.validate(db.as_ref().expect("db"))?;
+            let mut s: String = probs.iter().map(|p| format!("{p}\n")).collect();
+            s.push_str(&if probs.is_empty() { "ok\n".to_string() } else { format!("{} problem(s)\n", probs.len()) });
+            out(&s);
+            if !probs.is_empty() {
+                return Err(BoardError::Findings);
+            }
+        }
+        Cmd::Audit { c } => {
+            let db = ctx.ro()?;
+            let b = board_of(&ctx, db.as_ref(), &c)?;
+            let drift = b.audit(&db.as_ref().expect("db").conn)?;
+            let mut s: String = drift.iter().map(|(k, v)| format!("{k}: {}\n", v.join(", "))).collect();
+            s.push_str(&if drift.is_empty() { "ok: every card matches its history\n".to_string() } else { format!("{} card(s) edited outside devboard.py\n", drift.len()) });
+            out(&s);
+            if !drift.is_empty() {
+                return Err(BoardError::Findings);
+            }
+        }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }
     Ok(())
