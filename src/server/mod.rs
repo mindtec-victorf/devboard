@@ -1,3 +1,5 @@
+mod ops;
+
 use crate::error::{BoardError, Result};
 use crate::model::pyjson::dumps;
 use crate::special::link_view;
@@ -338,6 +340,17 @@ async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     };
     let home = app.home.clone();
     let p: Vec<String> = parts;
+    if p == ["api", "ops"] {
+        if n as usize > MAX_BODY {
+            return err(413, "body too large");
+        }
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(400, "body is not JSON") };
+        return match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(body)) => blocking(move || ops::batch(&home, body), true).await,
+            Ok(_) => err(400, "body must be an object"),
+            Err(_) => err(400, "body is not JSON"),
+        };
+    }
     if p.len() == 4 && p[0] == "api" && p[1] == "boards" && p[3] == "archive" {
         let bid = p[2].clone();
         let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(400, "body is not JSON") };

@@ -485,12 +485,12 @@ pub fn run(cli: Cli) -> Result<()> {
             };
             let b = crate::store::home::open_any(&db, &bid)?;
             let ops_json = spec.get("ops").and_then(Value::as_array).cloned().unwrap_or_default();
-            let ops = crate::cli::apply::plan(&db, &b, &ops_json)?;
+            let ops = crate::cli::apply::plan(&db, &b, &ops_json, crate::cli::apply::OpSet::Apply07)?;
             if dry_run {
                 out(&format!("ok: {} op(s) valid for board {} (dry run, nothing written)\n", ops.len(), b.id()));
                 return Ok(());
             }
-            let n = crate::cli::apply::run(&mut db, b.writable()?, ops, &src, &by_of(&c))?;
+            let n = crate::cli::apply::run(&mut db, &b, ops, Some(&src), &by_of(&c))?;
             out(&format!("applied {n} op(s) to board {} (src {src})\n", b.id()));
         }
         Cmd::Migrate { c: _, dry_run } => {

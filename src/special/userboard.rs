@@ -64,7 +64,29 @@ pub fn cards(db: &Db) -> Result<Vec<Map<String, Value>>> {
     let prio = |c: &Map<String, Value>| c.get("priority").and_then(Value::as_i64).filter(|p| *p != 0).unwrap_or(99);
     let s = |c: &Map<String, Value>, k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     out.sort_by(|a, b| prio(a).cmp(&prio(b)).then_with(|| s(a, "source_board").cmp(&s(b, "source_board"))).then_with(|| s(a, "source_id").cmp(&s(b, "source_id"))));
+    let order = order(db)?;
+    let at = |c: &Map<String, Value>| order.iter().position(|o| Some(o.as_str()) == c.get("id").and_then(Value::as_str)).unwrap_or(usize::MAX);
+    out.sort_by_key(at);
     Ok(out)
+}
+
+/// Returns the person's own order of the automatic board (card ids `<board>:<card>`), empty until they reorder it.
+pub fn order(db: &Db) -> Result<Vec<String>> {
+    let raw: Option<String> = db.conn.query_row("SELECT value FROM meta WHERE key = 'user_order'", [], |r| r.get(0)).ok();
+    Ok(raw.and_then(|r| serde_json::from_str::<Vec<String>>(&r).ok()).unwrap_or_default())
+}
+
+/// Stores the person's order of the automatic board and logs a `user_order` board event on `user` with the ids, in one transaction; cards listed come first in that order, the others keep the default order after them.
+pub fn set_order(db: &mut Db, cards: &[String], by: &str) -> Result<()> {
+    let by = crate::model::ids::check_by(by)?;
+    let text = serde_json::to_string(cards).map_err(|e| BoardError::Io(e.to_string()))?;
+    db.write(|ctx| {
+        ctx.tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('user_order', ?1)", [&text]).map_err(crate::store::db::sql_err)?;
+        let mut payload = Map::new();
+        payload.insert("cards".into(), json!(cards));
+        crate::store::board::append_board_event(ctx, USER_BOARD, "user_order", payload, &by)?;
+        Ok(())
+    })
 }
 
 /// Returns the events of every card on the automatic board, each with card `<board>:<card>` and seq, newest first, cut like `[:limit]` (0 = all).

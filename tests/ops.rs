@@ -1,0 +1,173 @@
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+struct Srv {
+    child: Child,
+    port: u16,
+    home: PathBuf,
+    _t: tempfile::TempDir,
+}
+
+impl Drop for Srv {
+    /// Stops the server process.
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Runs the devboard CLI against a data root and returns (stdout, exit code).
+fn dev(home: &Path, args: &[&str]) -> (String, i32) {
+    let o = Command::new(env!("CARGO_BIN_EXE_devboard")).args(args).env_remove("DEVBOARD_ROLLOUTS").env_remove("DEVBOARD_AGENT").env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").output().unwrap();
+    (String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr), o.status.code().unwrap_or(-1))
+}
+
+/// Starts `devboard serve --port 0` on a fresh home with board p, card 1 (text `- [ ] a\n`) and card 2 (no checklist).
+fn start() -> Srv {
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path().join("home");
+    let md = t.path().join("a.md");
+    std::fs::write(&md, "- [ ] a\n").unwrap();
+    dev(&home, &["init", "p", "--title", "P"]);
+    dev(&home, &["add", "1", "--title", "A", "--board", "p", "--md-file", &md.to_string_lossy()]);
+    dev(&home, &["add", "2", "--title", "B", "--board", "p"]);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_devboard"))
+        .args(["serve", "--port", "0"])
+        .env_remove("DEVBOARD_ROLLOUTS")
+        .env_remove("DEVBOARD_AGENT")
+        .env("DEVBOARD_HOME", &home)
+        .env("DEVBOARD_NOTIFY", "0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let port: u16 = line.split("127.0.0.1:").nth(1).unwrap().split('/').next().unwrap().parse().unwrap();
+    Srv { child, port, home, _t: t }
+}
+
+/// Sends one JSON request (with `X-Board: 1` on POST) and returns (status, body as JSON).
+fn req(s: &Srv, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+    let data = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
+    let mut c = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nX-Board: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        s.port,
+        data.len()
+    );
+    c.write_all(head.as_bytes()).unwrap();
+    c.write_all(&data).unwrap();
+    let mut buf = Vec::new();
+    c.read_to_end(&mut buf).unwrap();
+    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let status: u16 = String::from_utf8_lossy(&buf[..split]).split(' ').nth(1).unwrap().parse().unwrap();
+    (status, serde_json::from_slice(&buf[split + 4..]).unwrap_or(Value::Null))
+}
+
+/// Posts a batch to /api/ops.
+fn ops(s: &Srv, board: &str, ops: Value) -> (u16, Value) {
+    req(s, "POST", "/api/ops", Some(json!({"board": board, "ops": ops})))
+}
+
+/// Returns a card of board p as the API shows it.
+fn card(s: &Srv, cid: &str) -> Value {
+    req(s, "GET", &format!("/api/b/p/cards/{cid}"), None).1
+}
+
+#[test]
+fn ops_batch_all_or_nothing() {
+    let s = start();
+    let (code, body) = ops(&s, "p", json!([{"op": "set", "card": "2", "changes": {"next": "x"}}, {"op": "check", "card": "1", "item": 9}]));
+    assert_eq!(code, 400, "{body}");
+    assert_eq!(body["error"], "op 2: checklist has 1 item(s); got 9");
+    assert!(card(&s, "2")["next"].is_null());
+    let (code, body) = ops(&s, "p", json!([{"op": "set", "card": "2", "changes": {"next": "x"}}, {"op": "check", "card": "1", "item": 1}]));
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(body["applied"], 2);
+    assert!(body["seq"].as_i64().unwrap() > 0);
+    assert_eq!(body["cards"]["2"]["next"], "x");
+    assert_eq!(card(&s, "1")["progress"], 100);
+}
+
+#[test]
+fn ops_stale_etag_conflicts() {
+    let s = start();
+    let old = card(&s, "2")["etag"].as_str().unwrap().to_string();
+    assert_eq!(ops(&s, "p", json!([{"op": "set", "card": "2", "changes": {"situation": "moved on"}}])).0, 200);
+    let (code, body) = ops(&s, "p", json!([{"op": "set", "card": "2", "changes": {"next": "y"}, "etag": old}]));
+    assert_eq!(code, 409, "{body}");
+    assert_eq!(body["card"]["id"], "2");
+    assert!(card(&s, "2")["next"].is_null());
+}
+
+#[test]
+fn ops_move_claimed_needs_force() {
+    let s = start();
+    dev(&s.home, &["set", "2", "--board", "p", "--for", "user"]);
+    dev(&s.home, &["claim", "2", "--board", "p", "--as", "codex-1"]);
+    let (code, body) = ops(&s, "user", json!([{"op": "move", "card": "p:2", "status": "done"}]));
+    assert_eq!(code, 409, "{body}");
+    assert_eq!(body["card"]["claimed_by"]["agent"], "codex-1");
+    assert_eq!(card(&s, "2")["column"], "todo");
+    let (code, body) = ops(&s, "user", json!([{"op": "move", "card": "p:2", "status": "done", "force": true}]));
+    assert_eq!(code, 200, "{body}");
+    let c = card(&s, "2");
+    assert_eq!(c["column"], "done");
+    assert!(c["claimed_by"].is_null());
+    let (hist, _) = dev(&s.home, &["show", "2", "--board", "p", "--json"]);
+    assert!(hist.contains("\"forced_from\": \"codex-1\""), "{hist}");
+}
+
+#[test]
+fn ops_user_order_keeps_sources() {
+    let s = start();
+    dev(&s.home, &["set", "1", "--board", "p", "--for", "user"]);
+    dev(&s.home, &["set", "2", "--board", "p", "--for", "user"]);
+    let ids = |b: &str| -> Vec<String> { req(&s, "GET", &format!("/api/b/{b}"), None).1["cards"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_string()).collect() };
+    assert_eq!(ids("user"), ["p:1", "p:2"]);
+    let (code, body) = ops(&s, "user", json!([{"op": "user_order", "cards": ["p:2", "p:1"]}]));
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(ids("user"), ["p:2", "p:1"]);
+    assert_eq!(ids("p"), ["1", "2"]);
+    let (code, _) = ops(&s, "user", json!([{"op": "note", "card": "p:1", "text": "x"}]));
+    assert_eq!(code, 405);
+}
+
+#[test]
+fn ops_background_round_trip() {
+    let s = start();
+    let bg = json!({"kind": "builtin", "id": "dunes"});
+    let (code, body) = ops(&s, "p", json!([{"op": "background", "value": bg}]));
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(req(&s, "GET", "/api/b/p", None).1["board"]["background"], bg);
+    let (code, _) = ops(&s, "p", json!([{"op": "background", "value": {"kind": "photo", "id": "x"}}]));
+    assert_eq!(code, 400);
+    let out = s._t.path().join("out");
+    assert_eq!(dev(&s.home, &["export", "--format", "files", "--to", &out.to_string_lossy()]).1, 0);
+    let meta: Value = serde_json::from_str(&std::fs::read_to_string(out.join("p/board.json")).unwrap()).unwrap();
+    assert_eq!(meta["background"], bg);
+}
+
+#[test]
+fn ops_messages_and_archive() {
+    let s = start();
+    let (code, body) = ops(&s, "p", json!([{"op": "message", "card": "2", "text": "hi"}, {"op": "archive"}]));
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(card(&s, "2")["messages_open"], 1);
+    let boards = req(&s, "GET", "/api/boards", None).1;
+    assert_eq!(boards.as_array().unwrap().iter().find(|b| b["id"] == "p").unwrap()["archived"], true);
+}
+
+#[test]
+fn apply_cli_unchanged() {
+    let s = start();
+    let f = s._t.path().join("ops.json");
+    std::fs::write(&f, json!({"board": "p", "ops": [{"op": "move", "card": "1", "status": "done"}]}).to_string()).unwrap();
+    let (out, code) = dev(&s.home, &["apply", &f.to_string_lossy()]);
+    assert_eq!(code, 2);
+    assert!(out.contains("op 1: unknown op 'move' (add, set, note, check, ask)"), "{out}");
+}

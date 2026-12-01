@@ -65,6 +65,18 @@ impl Board {
         self.view(&db.conn, cid)
     }
 
+    /// Ends whatever claim an agent holds on a card, on behalf of `by`: logs a `release` event signed `by` with {agent, forced_from} set to the holder; does nothing when nobody holds the card.
+    pub fn force_release(&self, db: &mut Db, cid: &str, by: &str, src: Option<&str>) -> Result<()> {
+        let by = check_by(by)?;
+        db.write(|ctx| {
+            if let Some(cur) = claim_of(&self.events(&ctx.tx, cid)?) {
+                let holder = cur.get("agent").cloned().unwrap_or(Value::Null);
+                self.append_event(ctx, cid, &by, "release", None, None, vec![("agent", holder.clone()), ("forced_from", holder)], src)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Returns message `n` of a card as replayed from its events.
     fn message_n(&self, db: &Db, cid: &str, n: i64) -> Result<Map<String, Value>> {
         messages_of(&self.events(&db.conn, cid)?)
