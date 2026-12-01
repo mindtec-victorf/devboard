@@ -3,10 +3,11 @@ on:
   push:
     tags: ["v*"]
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 jobs:
   build:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -18,8 +19,8 @@ jobs:
           - { target: x86_64-pc-windows-msvc, os: windows-latest, cross: false, ext: ".exe" }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           targets: ${{ matrix.target }}
       - name: Build
@@ -34,20 +35,23 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           mkdir -p dist
           cp "target/${{ matrix.target }}/release/devboard${{ matrix.ext }}" "dist/devboard-$v-${{ matrix.target }}${{ matrix.ext }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ matrix.target }}
           path: dist/*
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: main
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           path: dist
           merge-multiple: true
