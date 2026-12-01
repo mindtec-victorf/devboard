@@ -155,9 +155,25 @@ fn shown(src: &Board, linked: bool, view: Map<String, Value>) -> Map<String, Val
     if linked { link_view(src, view) } else { view }
 }
 
+/// Imports files written by devboard 0.x before a command runs: the whole data root on first use (no database yet), else any 0.x file written since; prints the one-line report on stderr. Reading the data root is the only cost when there is nothing to import.
+fn prepare(ctx: &Ctx) -> Result<()> {
+    if !crate::migrate::import::has_legacy(&ctx.home) {
+        return Ok(());
+    }
+    let fresh = !crate::store::db::db_path(&ctx.home).exists();
+    let mut db = ctx.rw()?;
+    if let Some(msg) = crate::migrate::import::import_home(&mut db, fresh)? {
+        eprintln!("{msg}");
+    }
+    Ok(())
+}
+
 /// Runs one parsed command and prints its output.
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::from_env();
+    if !matches!(cli.cmd, Cmd::Hook { .. } | Cmd::Hint { .. } | Cmd::Migrate { .. }) {
+        prepare(&ctx)?;
+    }
     match cli.cmd {
         Cmd::Init { c: _, id, title, repo, template } => {
             let mut db = ctx.rw()?;
@@ -476,6 +492,51 @@ pub fn run(cli: Cli) -> Result<()> {
             }
             let n = crate::cli::apply::run(&mut db, b.writable()?, ops, &src, &by_of(&c))?;
             out(&format!("applied {n} op(s) to board {} (src {src})\n", b.id()));
+        }
+        Cmd::Migrate { c: _, dry_run } => {
+            if dry_run {
+                out(&format!("{}\n", crate::migrate::import::dry_run(&ctx.home)?));
+                return Ok(());
+            }
+            if !crate::migrate::import::has_legacy(&ctx.home) {
+                out("nothing to migrate\n");
+                return Ok(());
+            }
+            prepare(&ctx)?;
+        }
+        Cmd::Export { c: _, format: _, to, yes } => {
+            let db = ctx.rw()?;
+            match to {
+                Some(dir) => {
+                    let n = crate::migrate::export::export_files(&db, std::path::Path::new(&dir), true)?;
+                    out(&format!("exported {n} boards to {dir}\n"));
+                }
+                None => {
+                    if !yes {
+                        eprint!("write devboard 0.7 files into {} and move devboard.db aside? [y/N] ", ctx.home.display());
+                        let mut answer = String::new();
+                        let _ = std::io::stdin().read_line(&mut answer);
+                        if !answer.trim().eq_ignore_ascii_case("y") {
+                            return Err(BoardError::Usage("export cancelled".into()));
+                        }
+                    }
+                    let n = crate::migrate::export::export_files(&db, &ctx.home, false)?;
+                    db.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).ok();
+                    drop(db);
+                    let path = crate::store::db::db_path(&ctx.home);
+                    let aside = ctx.home.join(format!("devboard.db.exported-{}", chrono::Local::now().format("%Y%m%dT%H%M%S")));
+                    std::fs::rename(&path, &aside)?;
+                    for ext in ["-wal", "-shm"] {
+                        let _ = std::fs::remove_file(ctx.home.join(format!("devboard.db{ext}")));
+                    }
+                    out(&format!("exported {n} boards into {}; devboard 0.7 can read it now (database moved to {})\n", ctx.home.display(), aside.display()));
+                }
+            }
+        }
+        Cmd::Rebuild { c: _ } => {
+            let mut db = ctx.rw()?;
+            let n = crate::migrate::export::rebuild(&mut db)?;
+            out(&format!("rebuilt messages, claims and attachments from {n} events\n"));
         }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }

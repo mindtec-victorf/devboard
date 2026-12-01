@@ -112,7 +112,7 @@ pub fn overview(db: Option<&Db>) -> Result<Vec<Map<String, Value>>> {
 }
 
 impl Board {
-    /// Returns the board's problems as readable lines (empty = healthy): unexpected files and orphan card texts in `cards/`, card rows whose id or fields are invalid, attachments whose bytes are missing, and repos that do not exist.
+    /// Returns the board's problems as readable lines (empty = healthy): unexpected files and orphan card texts in `cards/`, card rows whose id or fields are invalid, unreadable 0.x history lines and conflicting 0.x files met during import, attachments whose bytes are missing, and repos that do not exist.
     pub fn validate(&self, db: &Db) -> Result<Vec<String>> {
         let mut probs = Vec::new();
         let ids = self.card_ids(&db.conn)?;
@@ -143,12 +143,9 @@ impl Board {
                 probs.push(format!("cards/{cid}.json: {}", e.message()));
             }
         }
-        let torn: Option<String> = db
-            .conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", [format!("torn:{}", self.id)], |r| r.get(0))
-            .ok();
-        if let Some(t) = torn {
-            for line in t.lines() {
+        for key in [format!("torn:{}", self.id), format!("conflicts:{}", self.id)] {
+            let lines: Option<String> = db.conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0)).ok();
+            for line in lines.unwrap_or_default().lines() {
                 probs.push(line.to_string());
             }
         }

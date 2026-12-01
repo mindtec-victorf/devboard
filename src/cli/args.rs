@@ -172,6 +172,17 @@ pub enum Cmd {
     UnlinkCard { #[command(flatten)] c: Common, #[arg(required = true, value_name = "BOARD/CARD")] refs: Vec<String> },
     #[command(name = "link-rollout", about = "show a STATUS.json outside the rollout folders ($DEVBOARD_ROLLOUTS)")]
     LinkRollout { #[command(flatten)] c: Common, path: String },
+    #[command(about = "import a devboard 0.x data folder into the database (runs on its own when needed)")]
+    Migrate { #[command(flatten)] c: Common, #[arg(long, help = "show what would be imported, write nothing")] dry_run: bool },
+    #[command(about = "write the boards as devboard 0.7 files (to go back to 0.7, or for a backup)")]
+    Export {
+        #[command(flatten)] c: Common,
+        #[arg(long, value_parser = ["files"], default_value = "files")] format: String,
+        #[arg(long, help = "folder to write into (default: the data folder itself, which moves the database aside)")] to: Option<String>,
+        #[arg(long, help = "do not ask before writing into the data folder")] yes: bool,
+    },
+    #[command(about = "recompute messages, claims and attachments from the history")]
+    Rebuild { #[command(flatten)] c: Common },
     #[command(about = "serve the page on 127.0.0.1")]
     Serve { #[command(flatten)] c: Common, #[arg(long, default_value_t = 8765)] port: u16, #[arg(long, help = "open the browser")] open: bool },
     #[command(about = "SessionStart hook entry point (reads the hook JSON on stdin)")]
