@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: the 'user' board is built from the other boards; write on the original card\n",
+  "code": 2
+}

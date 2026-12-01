@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "usage: devboard.py set [-h] [--board BOARD] [--by BY] [--json] [--note NOTE]\n                       [--title TITLE] [--progress PROGRESS] [--start]\n                       [--block TEXT | --unblock] [--wait TEXT | --unwait]\n                       [--for WHO | --unassign]\n                       [--priority PRIORITY | --no-priority] [--tag TAG]\n                       [--untag UNTAG] [--estimate ESTIMATE] [--due DUE]\n                       [--situation SITUATION] [--next NEXT]\n                       [--status {todo,blocked,doing,final,done,auto}]\n                       card\ndevboard.py set: error: argument --unblock: not allowed with argument --block\n",
+  "code": 2
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: board ids starting with 'rollout-' are reserved for rollouts\n",
+  "code": 2
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: op 1: card '3' already exists\n",
+  "code": 2
+}

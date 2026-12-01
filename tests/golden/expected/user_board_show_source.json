@@ -1,0 +1,5 @@
+{
+  "stdout": " p:1 todo       — P2  Login | for: user\n  source: p/1 (Project); writes go there\n  updated: <TS>\n---\n# Login\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n--- events\n  <TSM> agent create priority: — → 2; title: — → Login\n  <TSM> agent set assignee: — → user\n",
+  "stderr": "",
+  "code": 0
+}

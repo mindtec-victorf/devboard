@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: board id 'user' is reserved for the automatic board of what is assigned to you\n",
+  "code": 2
+}

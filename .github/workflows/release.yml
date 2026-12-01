@@ -1,0 +1,73 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, cross: true, ext: "" }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-latest, cross: true, ext: "" }
+          - { target: x86_64-apple-darwin, os: macos-latest, cross: false, ext: "" }
+          - { target: aarch64-apple-darwin, os: macos-latest, cross: false, ext: "" }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, cross: false, ext: ".exe" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cargo install cross --locked
+            cross build --release --target ${{ matrix.target }}
+          else
+            cargo build --release --target ${{ matrix.target }}
+          fi
+          v="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/devboard${{ matrix.ext }}" "dist/devboard-$v-${{ matrix.target }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release with checksums
+        run: |
+          cd dist && sha256sum devboard-* > SHA256SUMS && cd ..
+          gh release create "$GITHUB_REF_NAME" dist/* --title "devboard $GITHUB_REF_NAME" --notes-file CHANGELOG.md
+      - name: Pin the checksums in the launcher
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          sed -i "s/^VERSION=.*/VERSION=$v/" scripts/devboard
+          while read -r sum file; do
+            t="${file#devboard-$v-}"; t="${t%.exe}"; var="SHA256_$(echo "$t" | tr '-' '_')"
+            sed -i "s/^$var=.*/$var=$sum/" scripts/devboard
+          done < dist/SHA256SUMS
+          git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git checkout -b "pin-$GITHUB_REF_NAME"
+          git commit -am "launcher: pin the $GITHUB_REF_NAME checksums"
+          git push origin "pin-$GITHUB_REF_NAME"
+          gh pr create --base main --title "devboard $GITHUB_REF_NAME" --body "Release $GITHUB_REF_NAME with the checksums of its assets pinned in the launcher, so the plugin can verify its download. Merge after the release is published."

@@ -1,0 +1,1 @@
+{"run": ["setup-agent", "vim"], "match": "contains", "contains": []}

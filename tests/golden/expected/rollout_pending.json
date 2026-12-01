@@ -1,0 +1,5 @@
+{
+  "stdout": "#1042 revisao    — -   #1042\nc-qa QA_review    — -   c-qa\nrepoA aplicacao  50% -   repoA | blocked: DB DEV fora\nrepoB concluido 100% -   repoB\n",
+  "stderr": "",
+  "code": 0
+}

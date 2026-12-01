@@ -1,0 +1,5 @@
+{
+  "stdout": "rollout-i18n-generic — i18n · 5 cards · avg 50% · leitura 1 · aplicacao 1 · concluido 1 · revisao 1 · QA_review 1\n#1042 revisao    — -   #1042\nc-qa QA_review    — -   c-qa\nnophase leitura   0% -   nophase\nrepoA aplicacao  50% -   repoA | blocked: DB DEV fora\nrepoB concluido 100% -   repoB\n",
+  "stderr": "",
+  "code": 0
+}

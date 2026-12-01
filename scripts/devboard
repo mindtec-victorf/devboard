@@ -1,6 +1,71 @@
 #!/bin/sh
-# devboard CLI launcher: install.sh links it into ~/.local/bin; the Claude Code hooks run it with bash.
-# Finds python3, python or py (Git Bash on Windows often has only the last two).
-py=$(command -v python3 || command -v python || command -v py) || { echo "devboard needs Python 3.10+" >&2; exit 1; }
-self=$(readlink -f "$0" 2>/dev/null || "$py" -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$0")
-exec "$py" "$(dirname "$self")/../skills/devboard/scripts/devboard.py" "$@"
+set -eu
+VERSION=1.0.0
+SHA256_x86_64_unknown_linux_musl=d64bcb77ed502959e92335bc1fcc5dcc47a5eecad9f4cda30cfc1d8769ea4749
+SHA256_aarch64_unknown_linux_musl=32f5b78e5c9c26cb4248c29afa5e8db008984a480f759cc0b0a082fcc28c06cb
+SHA256_x86_64_apple_darwin=
+SHA256_aarch64_apple_darwin=
+SHA256_x86_64_pc_windows_msvc=1d0189005d3a600b3e901bb816b77acdb19127e1a15cfe1e15ad264627e18972
+RELEASES="${DEVBOARD_RELEASES:-https://github.com/mindtec-victorf/devboard/releases/download}"
+
+self=$(readlink -f "$0" 2>/dev/null || echo "$0")
+DEVBOARD_LAUNCHER="$self"
+export DEVBOARD_LAUNCHER
+
+if [ -n "${DEVBOARD_BINARY:-}" ]; then
+  exec "$DEVBOARD_BINARY" "$@"
+fi
+
+case "$(uname -s)" in
+  Linux) os=unknown-linux-musl; ext= ;;
+  Darwin) os=apple-darwin; ext= ;;
+  MINGW*|MSYS*|CYGWIN*|Windows_NT) os=pc-windows-msvc; ext=.exe ;;
+  *) echo "devboard: unsupported system $(uname -s); set DEVBOARD_BINARY to a devboard binary" >&2; exit 2 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=x86_64 ;;
+  aarch64|arm64) arch=aarch64 ;;
+  *) echo "devboard: unsupported processor $(uname -m); set DEVBOARD_BINARY to a devboard binary" >&2; exit 2 ;;
+esac
+target="$arch-$os"
+cache="${CLAUDE_PLUGIN_DATA:-${DEVBOARD_HOME:-$HOME/.devboard}/bin}"
+bin="$cache/devboard-$VERSION$ext"
+
+sha_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+fetch() {
+  var="SHA256_$(echo "$target" | tr '-' '_')"
+  want=$(eval "echo \${$var:-}")
+  if [ -z "$want" ]; then
+    echo "devboard: this launcher has no checksum for $target; set DEVBOARD_BINARY to a devboard binary" >&2
+    return 2
+  fi
+  mkdir -p "$cache"
+  part="$bin.part.$$"
+  url="$RELEASES/v$VERSION/devboard-$VERSION-$target$ext"
+  asset="devboard-$VERSION-$target$ext"
+  if command -v curl >/dev/null 2>&1 && curl -fsSL -o "$part" "$url" 2>/dev/null; then :
+  elif command -v wget >/dev/null 2>&1 && wget -q -O "$part" "$url" 2>/dev/null; then :
+  elif [ -z "${DEVBOARD_RELEASES:-}" ] && command -v gh >/dev/null 2>&1 && gh release download "v$VERSION" -R mindtec-victorf/devboard -p "$asset" -D "$part.d" >/dev/null 2>&1 && mv "$part.d/$asset" "$part"; then rm -rf "$part.d"
+  else rm -rf "$part" "$part.d"; return 1; fi
+  got=$(sha_of "$part")
+  if [ "$got" != "$want" ]; then
+    rm -f "$part"
+    echo "devboard: the downloaded binary does not match its checksum; nothing was installed" >&2
+    return 2
+  fi
+  chmod +x "$part"
+  mv "$part" "$bin"
+}
+
+if [ ! -x "$bin" ]; then
+  if [ "${1:-}" = "hook" ]; then
+    (fetch >/dev/null 2>&1 &) 2>/dev/null
+    exit 0
+  fi
+  fetch || { code=$?; [ "$code" -eq 2 ] || echo "devboard: download failed; install from https://github.com/mindtec-victorf/devboard/releases/tag/v$VERSION" >&2; exit 2; }
+fi
+exec "$bin" "$@"

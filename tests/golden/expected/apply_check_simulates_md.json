@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: op 3: progress comes from the checklist; use check\n",
+  "code": 2
+}

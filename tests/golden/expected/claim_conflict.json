@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "conflict: card '1' is claimed by codex-1 until <HM> (on it); pick another card or use --force\n",
+  "code": 3
+}

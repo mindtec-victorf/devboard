@@ -1,0 +1,5 @@
+{
+  "stdout": "1#1 <TSM> codex: first?  (Login)\n2#1 <TSM> claude-x: second?  (Deploy)\n2 request(s) waiting for the user\n",
+  "stderr": "",
+  "code": 0
+}

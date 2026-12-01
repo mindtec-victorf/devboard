@@ -1,0 +1,1 @@
+{"setup": [["init", "p", "--title", "Project", "--repo", "{repo}"], ["add", "1", "--title", "Login", "--for", "agent:codex"], ["add", "2", "--title", "Deploy", "--block", "x"]], "run": ["hint"]}

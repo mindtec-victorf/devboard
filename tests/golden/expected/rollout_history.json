@@ -1,0 +1,5 @@
+{
+  "stdout": "<TSM> #repoB ledger state phase concluido · falhou\n<TSM> #repoA ledger state phase aplicacao · em_progresso\n<TSM> #c-qa ledger state phase QA_review · held\n #nophase ledger state phase None · pending\n ##1042 ledger state phase revisao · pendente\n",
+  "stderr": "",
+  "code": 0
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: op 2: checklist has 1 item(s); got 3\n",
+  "code": 2
+}

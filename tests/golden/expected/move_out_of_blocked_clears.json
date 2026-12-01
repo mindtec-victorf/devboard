@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 doing      — -   A\n  updated: <TS>\n  etag: <ETAG>\n---\n# A\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n--- events\n  <TSM> agent create blocked: — → ETL; waiting: — → vendor; title: — → A\n  <TSM> agent set status: — → doing; blocked: ETL → —; waiting: vendor → —\n",
+  "stderr": "",
+  "code": 0
+}

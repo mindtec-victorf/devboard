@@ -1,0 +1,1 @@
+{"stdout": "", "stderr": "error: rollout boards are read-only; write through the command-center's scripts/lib/ledger.py\n", "code": 2}

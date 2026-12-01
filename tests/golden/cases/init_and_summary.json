@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","Login","--progress","40","--priority","2"],["add","2","--title","Deploy","--wait","DBA: index"],["add","3","--title","Docs","--progress","95"]],"run":["summary"]}

@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 todo       — -   Login\n  updated: <TS>\n  etag: <ETAG>\n---\n# Login\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n--- events\n  <TSM> agent create title: — → Login\n  <TSM> codex-1 claim\n  <TSM> codex-1 release done: X; next: Y\n",
+  "stderr": "",
+  "code": 0
+}

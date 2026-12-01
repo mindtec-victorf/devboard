@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["init","q","--title","Q"],["archive","q"]],"run":["boards","--all"]}

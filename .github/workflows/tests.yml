@@ -1,5 +1,7 @@
 name: tests
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -7,28 +9,34 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.10", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install pytest
-      - name: Unit, CLI, server and installer tests (browser tests skip without Playwright)
-        working-directory: skills/devboard
-        run: python -m pytest -q
+          toolchain: stable
+      - name: Unit, golden, migration, hook and server tests
+        run: cargo test --all-targets
+      - name: Launcher and Python shim
+        if: runner.os != 'Windows'
+        run: cargo build && bash tests/launcher.sh
+      - name: Performance targets (reported; shared runners are too noisy to gate on)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: cargo test --release --test perf -- --ignored
   install-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          python-version: "3.12"
+          toolchain: stable
+      - run: cargo build --release
       - name: install.ps1 from this checkout (PowerShell 7 and Windows PowerShell 5.1)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$HOME\.codex" | Out-Null
           $env:DEVBOARD_SRC = "${{ github.workspace }}"
+          $env:DEVBOARD_BINARY = "${{ github.workspace }}\target\release\devboard.exe"
           ./install.ps1
           powershell -NoProfile -ExecutionPolicy Bypass -File ./install.ps1
           $cli = Join-Path $env:LOCALAPPDATA "devboard\bin\devboard.cmd"
@@ -43,6 +51,6 @@ jobs:
       - name: hook command under Git Bash
         shell: bash
         run: |
-          export CLAUDE_PLUGIN_ROOT="$PWD" DEVBOARD_HOME="$RUNNER_TEMP/db"
+          export CLAUDE_PLUGIN_ROOT="$PWD" DEVBOARD_HOME="$RUNNER_TEMP/db" DEVBOARD_BINARY="$PWD/target/release/devboard.exe"
           cmd=$(python -c "import json;print(json.load(open('hooks/hooks.json'))['hooks']['SessionStart'][0]['hooks'][0]['command'])")
           echo "{\"cwd\": \"$(pwd -W)\"}" | sh -c "$cmd" | python -c "import json,sys; d=json.load(sys.stdin); assert 'Board demo' in d['hookSpecificOutput']['additionalContext'], d; print('hook ok')"

@@ -1,0 +1,1 @@
+{"env":{"DEVBOARD_AGENT":"codex-9"},"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","Login"],["add","2","--title","Deploy","--for","agent:codex"],["claim","2"]],"run":["summary"]}

@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","A"],["move","1","final"],["set","1","--block","legal"]],"run":["summary"]}

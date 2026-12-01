@@ -1,0 +1,5 @@
+{
+  "stdout": "p — Project · 3 cards · avg 68% · todo 0 · blocked 1 · doing 1 · final 1 · done 0\n   1 doing    40% P2  Login\n   2 blocked    — -   Deploy | waiting: DBA: index\n   3 final    95% -   Docs\n",
+  "stderr": "",
+  "code": 0
+}

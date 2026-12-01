@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: 'src:a1' is not linked on board 'p'\n",
+  "code": 2
+}

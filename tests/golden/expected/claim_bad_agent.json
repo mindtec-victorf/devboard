@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: agent name must be 1-40 letters, digits, '.', '_' or '-' (e.g. codex-1, claude-review)\n",
+  "code": 2
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "{\n  \"id\": \"a1\",\n  \"title\": \"Alpha\",\n  \"status\": \"doing\",\n  \"progress\": 95,\n  \"updated\": \"<TS>\",\n  \"progress_source\": \"manual\",\n  \"checklist\": null,\n  \"column\": \"doing\",\n  \"etag\": \"<ETAG>\",\n  \"messages_open\": 0,\n  \"requests_open\": 0,\n  \"files_count\": 0,\n  \"claimed_by\": null,\n  \"md\": \"# Alpha\\n\\n## Goal\\n\\n## Context\\n\\n## Checklist\\n\\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\\n\\n## Decisions\\n\",\n  \"events\": [\n    {\n      \"ts\": \"<TS>\",\n      \"by\": \"agent\",\n      \"kind\": \"create\",\n      \"changes\": {\n        \"progress\": [\n          null,\n          95\n        ],\n        \"title\": [\n          null,\n          \"Alpha\"\n        ]\n      }\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"by\": \"agent\",\n      \"kind\": \"set\",\n      \"changes\": {\n        \"status\": [\n          null,\n          \"doing\"\n        ]\n      }\n    }\n  ],\n  \"messages\": [],\n  \"files\": []\n}\n",
+  "stderr": "",
+  "code": 0
+}

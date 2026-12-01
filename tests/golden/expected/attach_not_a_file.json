@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: <TMP>/nope.txt is not a file\n",
+  "code": 2
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "   2 todo       — -   Deploy | for: agent:codex\n  updated: <TS>\n  etag: <ETAG>\n---\n# Deploy\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n  message #1 claude-x: q? [answered: yes]\n--- events\n  <TSM> agent create assignee: — → agent:codex; title: — → Deploy\n  <TSM> claude-x message q?\n  <TSM> claude-x set assignee: agent:codex → user\n  <TSM> human reply yes\n  <TSM> human set assignee: user → agent:codex\n",
+  "stderr": "",
+  "code": 0
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "p — Project · 2 cards · avg — · todo 2 · blocked 0 · doing 0 · final 0 · done 0\n   1 todo       — -   Login | for: agent\n   2 todo       — -   Deploy | for: agent:codex\n",
+  "stderr": "",
+  "code": 0
+}

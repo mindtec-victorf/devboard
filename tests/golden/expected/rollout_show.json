@@ -1,0 +1,5 @@
+{
+  "stdout": "repoA aplicacao  50% -   repoA | blocked: DB DEV fora\n  situation: l=['a', 1], n=2.5, ok=True, unit=25/25\n  updated: <TS>\n--- events\n  <TSM> #repoA ledger state phase aplicacao · em_progresso\n",
+  "stderr": "",
+  "code": 0
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: rollout boards are read-only\n",
+  "code": 2
+}

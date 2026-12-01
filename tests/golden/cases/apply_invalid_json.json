@@ -1,0 +1,1 @@
+{"files": {"ops.json": "{not json"}, "setup": [["init", "p", "--title", "Project", "--repo", "{repo}"]], "run": ["apply", "{tmp}/ops.json"], "manual": true}

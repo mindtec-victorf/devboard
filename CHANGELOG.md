@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0
+- **One Rust binary on SQLite.** The same commands, flags, exit codes and output as 0.7, checked case by case
+  against 0.7.0 (`tests/golden`). Reads are several times faster; the hook costs a few milliseconds.
+- **Data:** boards, cards and history move into `devboard.db`. Card texts (`cards/<id>.md`) and attachments stay
+  where they were. The first command imports a 0.x data folder without losing anything; old files are kept in
+  `_legacy-0.x/`. Files a 0.x install writes later are imported on the next command; a history that diverges goes to
+  `_legacy-0.x/conflicts/` and `validate` lists it.
+- **New commands:** `migrate [--dry-run]`, `export --format files [--to DIR] [--yes]` (back to the 0.7 layout),
+  `rebuild` (recompute messages, claims and attachments from the history) and `version`.
+- **Shared data folders** (network shares, synced folders, Windows + WSL on `/mnt/c`) are detected and use a
+  rollback journal with a folder lock; `DEVBOARD_SHARED=1|0` forces the mode.
+- **Install:** the plugin launcher `scripts/devboard` downloads the binary for this machine from the GitHub release
+  and checks its SHA-256 before running it (`DEVBOARD_BINARY` skips the download). `install.sh` and `install.ps1`
+  no longer need Python. `skills/devboard/scripts/devboard.py` stays as a small entry point, so instructions that
+  call `python3 .../devboard.py` keep working.
+- **Differences from 0.7:**
+  - `ask` on a rollout board exits 2 with the read-only message, and `requests` on a rollout board prints
+    `nothing waiting for the user`; 0.7 crashed (exit 1).
+  - `BOARD_ACTOR=""` falls back to `agent`; 0.7 refused every write.
+  - `--help` and usage errors come from a different parser: same exit codes, different wording.
+  - `apply` on a file that is not JSON keeps `<file>: invalid JSON (` but gives a different reason after it.
+  - `hint` and `setup-agent` print `bash <launcher>` (or `devboard` when installed on the PATH) instead of
+    `python3 <path>/devboard.py`.
+
 ## 0.7.0
 - Linked cards: a board can show cards of other boards next to its own, for example a delivery board.
   `devboard link-card --board <id> <board>/<card> ...` adds the links, and `unlink-card` removes them.

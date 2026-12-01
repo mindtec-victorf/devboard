@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: say who you are: --as <agent-name> or DEVBOARD_AGENT=<agent-name> (e.g. codex-1)\n",
+  "code": 2
+}

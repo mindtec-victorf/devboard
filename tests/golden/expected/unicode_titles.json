@@ -1,0 +1,5 @@
+{
+  "stdout": "{\n  \"board\": {\n    \"id\": \"p\",\n    \"title\": \"Project\",\n    \"repos\": [\n      \"<TMP>/repo\"\n    ],\n    \"columns\": {\n      \"todo\": \"To do\",\n      \"blocked\": \"Blocked / waiting\",\n      \"doing\": \"In progress\",\n      \"final\": \"Final touches\",\n      \"done\": \"Done\"\n    },\n    \"template\": \"stages\",\n    \"created\": \"<TS>\"\n  },\n  \"cards\": [\n    {\n      \"id\": \"1\",\n      \"title\": \"Ação · ✓ 日本\",\n      \"next\": \"revisão\",\n      \"updated\": \"<TS>\",\n      \"progress\": null,\n      \"progress_source\": \"manual\",\n      \"checklist\": null,\n      \"column\": \"todo\",\n      \"etag\": \"<ETAG>\",\n      \"messages_open\": 0,\n      \"requests_open\": 0,\n      \"files_count\": 0,\n      \"claimed_by\": null\n    }\n  ]\n}\n",
+  "stderr": "",
+  "code": 0
+}

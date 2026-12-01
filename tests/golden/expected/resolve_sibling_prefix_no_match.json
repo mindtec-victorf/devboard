@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: no board for <TMP>/project; pass --board (boards: p)\n",
+  "code": 2
+}

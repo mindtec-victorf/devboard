@@ -1,0 +1,5 @@
+{
+  "stdout": "user — For you · 3 cards · avg — · todo 3 · blocked 0 · doing 0 · final 0\n p:2 todo       — P1  Deploy | for: user\n p:1 todo       — P2  Login | for: user\nsrc:a2 todo       — -   Beta | for: user | asked the user: 1\n",
+  "stderr": "",
+  "code": 0
+}

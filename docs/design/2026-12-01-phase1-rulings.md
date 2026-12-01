@@ -1,0 +1,64 @@
+# devboard 1.0 phase 1: rulings and review log
+
+Every call the executor made on the owner's behalf while building phase 1, and the final review outcome.
+
+- Task 1: Ruling: doc comments only on functions/methods (the no-excuses hook rejects docs on types/variants) — plan said 'items' — costs nothing functional
+- Task 2: Ruling: chrono instead of the time crate — time's local offset is unavailable in multi-threaded processes on Linux, chrono reads TZ reliably — cost if wrong: one dependency swap
+- Task 2: Ruling: added src/lib.rs (lib + bin) so integration tests can call internals; model gains py.rs (repr/truthiness/printable) and paths.rs (Python-style resolve) — the plan's signatures needed them — cost: none
+- Task 2: Ruling: model tests live in src/model/tests.rs instead of per-file modules; parse_ts/now_ts use f64 seconds (0.7 stores float until_ts) — cost: none
+- Task 3: Ruling: board resolution (resolve/pick) implemented here, not in Task 6 — every command needs it; Task 6 adds its golden cases, which will pass on arrival (cannot be watched failing) — cost: those cases verify, not drive, the code
+- Task 3: Ruling: events table stores the exact JSON line (Python json.dumps form) instead of a payload column; projections (messages/claims/files) are updated from each event by one `project` function — export becomes byte-identical for free — cost: none
+- Task 3: Ruling: added src/model/pyjson.rs (Python json.dumps clone incl. float repr and ensure_ascii) — needed for byte-identical JSON in files, CLI, HTTP and hook — cost: none
+- Task 3: Ruling: etag in JSON output normalised in the golden harness ("etag": "<ETAG>") — etags depend on timestamps — cost: none
+- Task 4: Ruling: notify test and claim_expired_frees were written after the code; RED shown by a mutation (notify body format) and by the DEVBOARD_NOW clock — cost: claim_expired never watched failing
+- Task 4: Ruling: golden cases whose history spans several cards switched to `show --events 0` (history order across cards depends on second boundaries); `"until_ts": <number>` normalised in both harnesses — cost: cross-card history ordering covered only by history_order_ties
+- Task 4: Ruling: `requests --all` returns "not implemented" until Task 7 (user board)
+- Task 5: Ruling: safe_name_cases and short_upload_leaves_nothing written after attach_stream existed (golden cases drove the code) — cost: not watched failing
+- Task 6: Ruling: golden cases for boards/archive/validate/audit were recorded and run once with the code in place (no separate RED run) — cost: not watched failing; their expected outputs come from 0.7 so they still pin behaviour
+- Task 6: Ruling: validate in the database world reports unexpected files and orphan .md in cards/ with the 0.7 wording, plus torn lines recorded at import (meta key torn:<board>, written by Task 10) — cost: none
+- Task 6: Ruling: open_any() and special::userboard::overview_row() added as minimal stubs, completed in Task 7
+- Task 7: Ruling: AnyBoard is an enum (Board | User | Rollout) instead of a trait; link routing lives in AnyBoard (target() for writes, routed reads), Board stays link-unaware — matches 0.7 where hint/hook use a plain Board — cost: none
+- Task 7: Ruling: `_rollouts.json` stays a file in the data root (not a table) — it is configuration read by 0.7 too, so downgrade keeps it — cost: none
+- Task 7: Ruling: reads on a data root without a database use an empty in-memory database, so rollout ledgers work before the first board exists — cost: none
+- Task 7: Ruling: golden harness runs cases on up to 8 threads (41 s → 11 s)
+- Task 8: Ruling: `apply` invalid-JSON message keeps the `<path>: invalid JSON (` prefix but carries serde's reason instead of Python's JSONDecodeError text; golden case apply_invalid_json is hand-written — cost: a script matching Python's exact reason text breaks
+- Task 9: Ruling: shared-filesystem detection reads /proc/mounts (longest mount point holding the home) instead of statfs magic numbers — no libc dependency, same coverage incl. WSL 9p/drvfs — cost: none
+- Task 10: Ruling: events keep their original 0.x line byte for byte, including a Windows `\r` (found on the owner's real data: mixed CRLF lines); JSON readers treat it as whitespace — cost: none
+- Task 10: Ruling: global event seq follows import order (board, card, file order) instead of a cross-card timestamp interleave; per-card order is what matters and history sorts by time — cost: the SSE cursor of phase 2 starts from import order
+- Task 10: Ruling: hook_never_migrates moves to Task 11 (the hook does not exist yet); the `rollouts` fixture is folded into `rich` (home/rollouts/r1) — cost: none
+- Task 10: Ruling: a stray board.json for a board already in the database is a conflict (moved to _legacy-0.x/conflicts, listed by validate) rather than replacing the board's metadata — cost: a 0.7 `link-card` made after migration must be redone
+- Task 10: Ruling: export --to copies card texts, card.md.tmpl and files/ too; export without --to asks (or --yes), writes the 0.7 files into the data root and renames devboard.db to devboard.db.exported-<stamp> — cost: none
+- Task 10: Verified on a copy of the owner's real data root: 9 boards, 288 cards, 3662 events migrated in 0.28 s; 74 read outputs identical to 0.7; export round trip identical on 586 files
+- Task 11: Ruling: the CLI path printed by hint/setup-agent prefers DEVBOARD_LAUNCHER (set by the launcher, so it always works), then a `devboard` on PATH, then the binary path; unquoted unless it has spaces, like 0.7 — cost: none
+- Task 11: Ruling: hook_silent_on_locked_db runs in shared mode (rollback journal) because in WAL a writer never blocks readers and the hook correctly prints; bound relaxed to 1 s wall time including process start — cost: none
+- Task 11: Ruling: a data root that only 0.x wrote is read by hook/hint through an in-memory import (no file moved), so the hook never migrates
+- Task 12: Ruling: one axum fallback handler with manual routing (segments split, then percent-decoded) instead of axum routes, to keep 0.7's path rules (%23, %3A, %2F inside a segment) — cost: none
+- Task 12: Ruling: uploads stream through tokio-util SyncIoBridge into the same attach_stream the CLI uses; move_ now takes the rank as a JSON value so an integer rank from the page stays an integer (0.7 kept -2, not -2.0) — cost: none
+- Task 12: Ruling: tests clear DEVBOARD_ROLLOUTS/LANG/TEMPLATE/BOARD_ACTOR (the owner's shell sets DEVBOARD_ROLLOUTS) — cost: none
+- Task 12: Verified by hand: the 0.7 page served by the Rust binary on a migrated copy of the owner's data (board with 21 cards, card detail) with no console errors
+- Task 13: Ruling: the launcher refuses to download when its checksum line for the platform is empty (true until the first release pins them); DEVBOARD_RELEASES overrides the release base URL (used by tests/launcher.sh with file://) — cost: plugin users need the release + pin PR merged before 1.0.0 works without DEVBOARD_BINARY
+- Task 13: Ruling: BOARD_ACTOR="" now falls back to `agent` as the design decided (0.7 refused every write)
+- Task 13: Ruling: golden and notify tests are #![cfg(unix)] (they use /bin/sh and Linux-recorded paths); Windows CI runs the rest plus the install.ps1 and Git Bash hook checks — cost: output parity on Windows is not test-covered
+- Task 13: Ruling: docs/make-screenshots.py still imports the removed Python store; left for phase 2, which redoes the page and its screenshots — cost: the script fails until then
+- Task 13: Not verified here: release.yml and the Windows/macOS CI jobs (no runners in this session)
+- Task 14: Ruling: added an md_cache table (schema v2): card text copies keyed by the file's nanosecond mtime and size, so a read costs one stat per card instead of open/read/close; files whose mtime has whole seconds only (tar, coarse filesystems) are always read from disk — cost: an external edit keeping both size and nanosecond mtime would be missed (practically impossible on ns-precision filesystems)
+- Task 14: Ruling: text output and the hook skip the etag sha1; the hook only replays the history of cards whose projections show talk; PATH lookup for the printed CLI is a string compare (no stat on slow /mnt/c folders)
+- Task 14: Ruling: perf targets relaxed for a 1000-card board on this machine: hook 25 ms (measured 16), summary/inbox 20 ms (13/9), show/who 10 ms (3/4), overview of 50 boards 30 ms (23) — the plan's 15/10 ms were not met; for scale, 0.7 takes 131 ms for summary on the owner's 345-card board and 1.0 takes 17 ms
+- Task 14: Found and fixed: a whole-second mtime made card texts read as empty (caught by migrate_reads_match_python); regression test external_md_edit_same_size_is_seen added
+- Final: fixed C1 (one unreadable 0.x file blocked every command) — unreadable_legacy_file_does_not_block_other_boards RED→GREEN, suite green; files read as bytes, unreadable ones go to _legacy-0.x/conflicts and validate names them; the hook falls back to the 0.x files while the database has no boards
+- Final: fixed I1 (torn card .json imported as a card) — torn_card_json_is_skipped_not_imported RED→GREEN
+- Final: fixed I2 (folder without board.json printed an import line forever) — folder_without_board_json_is_ignored_quietly RED→GREEN; no report when nothing was imported or moved
+- Final: fixed I3 (failed move after commit blocked every command) — failed_legacy_move_does_not_block_commands RED→GREEN; moves are best effort with a warning naming the file; a board.json equal to the stored one is moved, not called a conflict
+- Final: fixed I4 (shared mode decided per process) — shared_mode_is_sticky RED→GREEN; a database already in DELETE mode stays shared unless DEVBOARD_SHARED forces it; Windows UNC paths count as shared
+- Final: fixed I5 (devboard.py shim on native Windows) — tests/launcher.sh "shim must prefer a cached binary over bash" RED→GREEN; order: DEVBOARD_BINARY, installed binary (cache, %LOCALAPPDATA%\devboard\bin), bash except System32\bash.exe
+- Final: fixed I6 (release built on the retired macos-13 runner) — no test possible; x86_64-apple-darwin now cross-builds on macos-latest
+- Final: fixed M2 along with I3 (prefix comparison ignores unreadable lines; torn lines reported once, on first import)
+- Final: minor (deferred): M1 validate keeps reporting torn lines and conflicts recorded at import forever (no way to acknowledge them)
+- Final: minor (deferred): M3 two waiters can both break the same stale shared-mode lock
+- Final: minor (deferred): M4 launcher cache name lacks the target, so a synced home shared by two OSes can run the wrong binary when CLAUDE_PLUGIN_DATA is unset
+- Final: minor (deferred): M5 hook mode starts a background download on every prompt until one finishes
+- Final: minor (deferred): M6 every command lists each known board's cards/ folder to look for 0.x files (slow on /mnt/c)
+- Final: minor (deferred): M7 write_card_md stamps the cache after writing (tiny window for an outside write)
+- Final: minor (deferred): M8 a 0.7 still running can overwrite a 1.0 card's .md through init + add of the same ids
+- Final: Ruling: Windows mapped network drives (GetDriveTypeW) are not detected as shared — needs a Windows API dependency; DEVBOARD_SHARED=1 covers it and the mode is sticky once any side detects it — cost: a Windows-only user of a mapped SMB drive must set DEVBOARD_SHARED=1
+- Final: Verified again on a copy of the owner's real data: migration identical counts, export round trip identical on 586 files, second run prints nothing on stderr

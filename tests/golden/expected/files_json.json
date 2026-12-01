@@ -1,0 +1,5 @@
+{
+  "stdout": "[\n  {\n    \"name\": \"prd v1.md\",\n    \"size\": 6,\n    \"sha1\": \"fd07e9abfbb40a802b6207a2754f140cda0e7723\",\n    \"mode\": \"copy\",\n    \"path\": null,\n    \"ts\": \"<TS>\",\n    \"by\": \"agent\"\n  },\n  {\n    \"name\": \"long.bin\",\n    \"size\": 10,\n    \"sha1\": \"87acec17cd9dcd20a716cc2cf67417b71c8a7016\",\n    \"mode\": \"link\",\n    \"path\": \"<TMP>/long.bin\",\n    \"ts\": \"<TS>\",\n    \"by\": \"agent\"\n  }\n]\n",
+  "stderr": "",
+  "code": 0
+}

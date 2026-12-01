@@ -1,0 +1,1 @@
+{"files":{"repo/sub/deep/x":"","project/x":""},"setup":[["init","outer","--title","Outer","--repo","{repo}"],["init","inner","--title","Inner","--repo","{repo}/sub"]],"cwd":"repo/sub/deep","run":["summary"]}

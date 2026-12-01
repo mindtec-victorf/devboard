@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: card '1' already has an attachment named 'long.bin'; detach it first\n",
+  "code": 2
+}

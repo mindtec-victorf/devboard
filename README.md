@@ -12,7 +12,7 @@
   <a href="https://github.com/mindtec-victorf/devboard/actions/workflows/tests.yml"><img src="https://github.com/mindtec-victorf/devboard/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" alt="macOS, Linux, Windows">
-  <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/single%20binary-Rust-orange" alt="Single binary, written in Rust">
 </p>
 
 ![devboard: drag a card, leave a message, the agent claims the card and answers](docs/screenshots/demo.gif)
@@ -48,7 +48,7 @@ devboard replaces that with a board:
 - 🏠 **All your projects on one screen,** grouped by repository, with archiving
 - 🔒 **Local and private.** Plain files in `~/.devboard`, a page on `127.0.0.1`, no account, no cloud
 - 🌍 **In your language:** English, Spanish, French, German, Italian, Japanese, Simplified Chinese
-- 🪶 **No dependencies.** Python 3.10+ and a browser
+- 🪶 **One binary.** Written in Rust, no runtime to install; data in one SQLite file
 
 ## Getting started
 
@@ -293,13 +293,28 @@ Put it in `~/.devboard/rollouts/<name>/STATUS.json`, or run `devboard link-rollo
 
 </details>
 
+## Storage, upgrades and going back
+
+- **Where:** `~/.devboard/devboard.db` (SQLite) holds boards, cards and history. Card texts stay in
+  `<board>/cards/<card>.md`, so editing them with any editor still works, and attachments stay in
+  `<board>/files/`. Set `DEVBOARD_HOME` to use another folder.
+- **Upgrading from 0.x:** the first command imports the old files and moves them to `_legacy-0.x/`. Nothing
+  is deleted. `devboard migrate --dry-run` shows what would be imported.
+- **Going back to 0.7:** `devboard export --format files` writes the 0.7 files back into the data folder and
+  moves the database aside. `--to <folder>` writes a copy somewhere else instead, which also works as a backup.
+- **Shared folders:** a data folder on a network share, a synced folder, or used from both Windows and WSL
+  (`/mnt/c/...`) works: devboard detects it and switches to a slower, lock-protected mode. Force it with
+  `DEVBOARD_SHARED=1` (or off with `0`).
+- **Offline machines:** set `DEVBOARD_BINARY` to a downloaded devboard binary; the launcher then never
+  goes online.
+
 ## Development
 
 ```bash
-git clone https://github.com/mindtec-victorf/devboard && cd devboard/skills/devboard
-python3 -m pytest -q                      # browser tests run if Playwright is installed
-python3 ../../docs/make-screenshots.py    # rebuild the screenshots and the GIF
-python3 ../../docs/make-logo.py           # rebuild the logo and the favicon
+git clone https://github.com/mindtec-victorf/devboard && cd devboard
+cargo test                                # unit, golden (output identical to 0.7), migration, hook and server tests
+bash tests/launcher.sh                    # the plugin launcher and the Python entry point
+python3 tests/golden/record.py <case>     # record a golden case against devboard 0.7.0 (git tag v0.7.0)
 ```
 
 Tests run on Linux, macOS and Windows on every push.

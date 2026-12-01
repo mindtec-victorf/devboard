@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: rollout board 'rollout-nope' not found (devboard.py boards lists them)\n",
+  "code": 2
+}

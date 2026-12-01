@@ -1,0 +1,1 @@
+{"files": {"ops.json": "{\"ops\": [{\"op\": \"note\", \"card\": 5, \"text\": \"x\"}]}"}, "setup": [["init", "p", "--title", "Project", "--repo", "{repo}"]], "run": ["apply", "{tmp}/ops.json"]}

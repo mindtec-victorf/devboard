@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","P","--repo","{tmp}/gone"],["add","1","--title","A","--board","p"]],"run":["validate","--board","p"]}

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "usage: devboard.py setup-agent [-h] [--board BOARD] [--by BY] [--json]\n                               [--project PROJECT] [--print]\n                               {agents,codex,copilot,cursor,gemini}\ndevboard.py setup-agent: error: argument agent: invalid choice: 'vim' (choose from 'agents', 'codex', 'copilot', 'cursor', 'gemini')\n",
+  "code": 2
+}

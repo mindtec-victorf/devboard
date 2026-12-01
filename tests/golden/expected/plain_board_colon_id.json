@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: invalid card id 'src:a1': lowercase letters, digits and '-', max 41 chars\n",
+  "code": 2
+}

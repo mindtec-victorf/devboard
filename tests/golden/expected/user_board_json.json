@@ -1,0 +1,5 @@
+{
+  "stdout": "{\n  \"board\": {\n    \"id\": \"user\",\n    \"title\": \"For you\",\n    \"repos\": [],\n    \"columns\": {\n      \"todo\": \"To do\",\n      \"blocked\": \"Blocked / waiting\",\n      \"doing\": \"In progress\",\n      \"final\": \"Final touches\"\n    }\n  },\n  \"cards\": [\n    {\n      \"id\": \"p:2\",\n      \"title\": \"Deploy\",\n      \"assignee\": \"user\",\n      \"updated\": \"<TS>\",\n      \"progress\": null,\n      \"progress_source\": \"manual\",\n      \"checklist\": null,\n      \"column\": \"todo\",\n      \"etag\": \"\",\n      \"messages_open\": 0,\n      \"requests_open\": 0,\n      \"files_count\": 0,\n      \"claimed_by\": null,\n      \"source_board\": \"p\",\n      \"source_title\": \"Project\",\n      \"source_id\": \"2\"\n    }\n  ]\n}\n",
+  "stderr": "",
+  "code": 0
+}

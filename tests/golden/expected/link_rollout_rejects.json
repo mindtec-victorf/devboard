@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: <TMP>/bad.json is not a ledger STATUS.json (no 'units'/'unidades')\n",
+  "code": 2
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 todo       — -   A\n  situation: s\n  estimate: 3h\n  due: 2026-12-24\n  tags: x, y\n  updated: <TS>\n  etag: <ETAG>\n---\n# A\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n--- events\n  <TSM> agent note n2\n  <TSM> agent note n3\n  <TSM> agent note n4\n  <TSM> agent note n5\n  <TSM> agent note n6\n",
+  "stderr": "",
+  "code": 0
+}

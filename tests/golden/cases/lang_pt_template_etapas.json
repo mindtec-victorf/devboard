@@ -1,0 +1,1 @@
+{"env":{"DEVBOARD_LANG":"pt-BR"},"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","Um"]],"run":["show","1"]}
