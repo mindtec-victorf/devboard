@@ -78,7 +78,7 @@ fn pid_alive(pid: i64) -> bool {
 }
 
 impl HomeLock {
-    /// Takes the shared-home write lock by creating `<home>/.lock` (atomic on local and network filesystems) and writing `owner.json` {host, pid, ts}; retries every 50 ms for up to 30 s. A lock older than 30 s whose owner process is gone on this host, or older than 120 s from any host, is removed with the warning `warning: removed a stale devboard lock held by <host>:<pid>`. Fails with `board is busy (another writer holds the lock for 30 s)`.
+    /// Takes the shared-home write lock by creating `<home>/.lock` (atomic on local and network filesystems) and writing `owner.json` {host, pid, ts}; retries every 50 ms for up to 30 s (on Windows a lock folder that another process is still deleting answers \"access denied\" and counts as taken). A lock older than 30 s whose owner process is gone on this host, or older than 120 s from any host, is removed with the warning `warning: removed a stale devboard lock held by <host>:<pid>`. Fails with `board is busy (another writer holds the lock for 30 s)`.
     pub fn acquire(home: &Path) -> Result<HomeLock> {
         let dir = home.join(".lock");
         let start = Instant::now();
@@ -89,7 +89,7 @@ impl HomeLock {
                     let _ = std::fs::write(dir.join("owner.json"), owner.to_string());
                     return Ok(HomeLock { dir });
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || (cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied) => {
                     if Self::break_if_stale(&dir) {
                         continue;
                     }
