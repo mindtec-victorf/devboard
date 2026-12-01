@@ -1,4 +1,3 @@
-mod error;
 
 use clap::Parser;
 
