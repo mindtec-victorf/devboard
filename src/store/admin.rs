@@ -26,13 +26,14 @@ pub fn tilde(path: &str) -> String {
     }
 }
 
-/// Hides (`on` = true) or shows again a board by appending {ts, by, board, archived} to the archive log; fails with `NotFound` for an unknown board and with the `by` rule for a blank writer.
+/// Hides (`on` = true) or shows again a board by appending {ts, by, board, archived} to the archive log and an `archive`/`unarchive` board event in the same transaction; fails with `NotFound` for an unknown board and with the `by` rule for a blank writer.
 pub fn set_archived(db: &mut Db, bid: &str, on: bool, by: &str) -> Result<Map<String, Value>> {
     let by = check_by(by)?;
     crate::store::home::open_any(db, bid)?;
     let line = dumps(&json!({"ts": now(), "by": by, "board": bid, "archived": on}), None, false);
     db.write(|ctx| {
         ctx.tx.execute("INSERT INTO archive_log (line) VALUES (?1)", [line]).map_err(sql_err)?;
+        crate::store::board::append_board_event(ctx, bid, if on { "archive" } else { "unarchive" }, Map::new(), &by)?;
         Ok(())
     })?;
     Ok(json!({"id": bid, "archived": on}).as_object().cloned().unwrap_or_default())

@@ -264,7 +264,7 @@ impl Board {
 
     /// Returns the board timeline: every event with `card` and `seq` (its index in the card's history) added, sorted newest first by (time, card id as text, seq), limited like a Python slice `[:limit]` (0 means all).
     pub fn history(&self, conn: &Connection, limit: i64) -> Result<Vec<Map<String, Value>>> {
-        let mut st = conn.prepare_cached("SELECT card, line FROM events WHERE board = ?1 ORDER BY seq").map_err(sql_err)?;
+        let mut st = conn.prepare_cached("SELECT card, line FROM events WHERE board = ?1 AND card <> '' ORDER BY seq").map_err(sql_err)?;
         let rows: Vec<(String, String)> =
             st.query_map([&self.id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql_err)?.filter_map(|r| r.ok()).collect();
         let mut seqs: HashMap<String, i64> = HashMap::new();

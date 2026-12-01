@@ -91,3 +91,34 @@ fn external_md_edit_same_size_is_seen() {
     assert!(out.contains(" 100%"), "{out}");
     assert!(dev(&home, &repo, &["show", "1"], &[]).0.contains("- [x] a"));
 }
+
+#[test]
+fn archive_is_an_event() {
+    let t = tempfile::tempdir().unwrap();
+    let (home, repo) = (t.path().join("home"), t.path().to_path_buf());
+    dev(&home, &repo, &["init", "p", "--title", "P", "--repo", "."], &[]);
+    assert_eq!(dev(&home, &repo, &["archive", "p"], &[]).2, 0);
+    let conn = rusqlite::Connection::open(home.join("devboard.db")).unwrap();
+    let last: (String, String) = conn.query_row("SELECT kind, card FROM events WHERE board = 'p' ORDER BY seq DESC LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(last, ("archive".to_string(), String::new()));
+}
+
+#[test]
+fn board_events_stay_out_of_card_readers() {
+    let t = tempfile::tempdir().unwrap();
+    let (home, repo) = (t.path().join("home"), t.path().to_path_buf());
+    dev(&home, &repo, &["init", "p", "--title", "P", "--repo", "."], &[]);
+    dev(&home, &repo, &["add", "1", "--title", "A"], &[]);
+    let reads = |h: &Path| -> Vec<String> {
+        [vec!["history"], vec!["show", "1"], vec!["audit"]].iter().map(|a| dev(h, &repo, a, &[]).0).collect()
+    };
+    let before = reads(&home);
+    assert_eq!(dev(&home, &repo, &["archive", "p"], &[]).2, 0);
+    assert_eq!(dev(&home, &repo, &["unarchive", "p"], &[]).2, 0);
+    assert_eq!(reads(&home), before);
+    let out = t.path().join("out");
+    let (_, err, code) = dev(&home, &repo, &["export", "--format", "files", "--to", &out.to_string_lossy()], &[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.join("p/cards/1.jsonl").is_file());
+    assert!(!out.join("p/cards/.jsonl").exists());
+}
