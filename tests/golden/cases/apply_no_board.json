@@ -1,0 +1,1 @@
+{"files": {"ops.json": "{\"ops\": []}"}, "cwd": "outside", "run": ["apply", "{tmp}/ops.json"]}

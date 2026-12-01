@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: op 2: check needs an integer item and a true/false done\n",
+  "code": 2
+}

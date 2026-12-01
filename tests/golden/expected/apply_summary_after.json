@@ -1,0 +1,5 @@
+{
+  "stdout": "p — Project · 2 cards · avg 50% · todo 1 · blocked 0 · doing 1 · final 0 · done 0\n   3 doing    50% P1  Fraud checks | next: wire the score API\n   4 todo       — -   Passkey | for: user | asked the user: 1\n",
+  "stderr": "",
+  "code": 0
+}

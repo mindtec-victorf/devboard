@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: no board: set \"board\" in the file or pass --board\n",
+  "code": 2
+}

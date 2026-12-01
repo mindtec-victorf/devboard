@@ -459,6 +459,24 @@ pub fn run(cli: Cli) -> Result<()> {
             let id = crate::special::rollout::link(&ctx.home, &path, &ctx.cwd)?;
             out(&format!("linked as {id}\n"));
         }
+        Cmd::Apply { c, file, dry_run } => {
+            let (spec, src) = crate::cli::apply::load(&file)?;
+            let mut db = ctx.rw()?;
+            let bid = match c.board.clone().filter(|b| !b.is_empty()).or_else(|| spec.get("board").and_then(Value::as_str).filter(|b| !b.is_empty()).map(str::to_string)) {
+                Some(b) => b,
+                None => crate::store::home::resolve(Some(&db), &ctx.cwd)?
+                    .ok_or_else(|| BoardError::Usage("no board: set \"board\" in the file or pass --board".into()))?,
+            };
+            let b = crate::store::home::open_any(&db, &bid)?;
+            let ops_json = spec.get("ops").and_then(Value::as_array).cloned().unwrap_or_default();
+            let ops = crate::cli::apply::plan(&db, &b, &ops_json)?;
+            if dry_run {
+                out(&format!("ok: {} op(s) valid for board {} (dry run, nothing written)\n", ops.len(), b.id()));
+                return Ok(());
+            }
+            let n = crate::cli::apply::run(&mut db, b.writable()?, ops, &src, &by_of(&c))?;
+            out(&format!("applied {n} op(s) to board {} (src {src})\n", b.id()));
+        }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }
     Ok(())
