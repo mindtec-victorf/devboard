@@ -60,12 +60,20 @@ pub fn shared_env() -> Option<bool> {
     }
 }
 
-/// Returns whether a process id is alive on this machine (Linux: /proc/<pid> exists; elsewhere unknown counts as alive).
+/// Returns whether a process id is alive on this machine: on Linux /proc/<pid> exists; on other Unix systems `kill -0 <pid>` succeeds; on Windows `tasklist` lists the pid; when the check itself cannot run, the process counts as alive.
 fn pid_alive(pid: i64) -> bool {
     if cfg!(target_os = "linux") {
-        Path::new(&format!("/proc/{pid}")).exists()
+        return Path::new(&format!("/proc/{pid}")).exists();
+    }
+    let out = if cfg!(windows) {
+        std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output()
     } else {
-        true
+        std::process::Command::new("kill").args(["-0", &pid.to_string()]).output()
+    };
+    match out {
+        Ok(o) if cfg!(windows) => String::from_utf8_lossy(&o.stdout).split_whitespace().any(|w| w == pid.to_string()),
+        Ok(o) => o.status.success(),
+        Err(_) => true,
     }
 }
 
