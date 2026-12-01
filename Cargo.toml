@@ -1,0 +1,27 @@
+[package]
+name = "devboard"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.80"
+description = "A local Kanban board that AI agents keep up to date"
+license = "MIT"
+repository = "https://github.com/mindtec-victorf/devboard"
+
+[[bin]]
+name = "devboard"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"
+regex = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true

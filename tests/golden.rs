@@ -1,0 +1,145 @@
+use regex::Regex;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::io::Write;
+
+const CLEARED: [&str; 9] = [
+    "DEVBOARD_LANG", "DEVBOARD_TEMPLATE", "DEVBOARD_ROLLOUTS", "DEVBOARD_NOTIFY_CMD", "DEVBOARD_AGENT",
+    "BOARD_ACTOR", "DEVBOARD_SHARED", "DEVBOARD_BINARY", "CLAUDE_PLUGIN_DATA",
+];
+
+/// Returns `text` with the same placeholders as tests/golden/record.py: the temp dir as <TMP>, ISO timestamps as <TS>, `YYYY-MM-DD HH:MM` as <TSM>, standalone `HH:MM` as <HM>, etags as <ETAG>, sha1 prefixes as <SHA>, apply sources as <SRC> and the CLI invocation as <CLI>.
+fn normalize(text: &str, tmp: &Path) -> String {
+    let t = tmp.to_string_lossy();
+    let escaped = serde_json::to_string(&t).unwrap();
+    let mut s = text.replace(&*t, "<TMP>").replace(&escaped[1..escaped.len() - 1], "<TMP>");
+    let rules: [(&str, &str); 7] = [
+        (r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z)", "<TS>"),
+        (r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", "<TSM>"),
+        (r"(^|[^\d:])\d{2}:\d{2}($|[^\d:])", "${1}<HM>${2}"),
+        (r"etag: [0-9a-f]{12}", "etag: <ETAG>"),
+        (r"sha1 [0-9a-f]{12}", "sha1 <SHA>"),
+        (r"apply:[0-9a-f]{8}", "apply:<SRC>"),
+        (r#"(?:python3 \S*devboard\.py|bash "[^"]*scripts/devboard"|devboard( summary))"#, "<CLI>${1}"),
+    ];
+    for (pat, rep) in rules {
+        let re = Regex::new(pat).unwrap();
+        loop {
+            let next = re.replace_all(&s, rep).into_owned();
+            if next == s {
+                break;
+            }
+            s = next;
+        }
+    }
+    s
+}
+
+/// Returns `arg` with {tmp}, {home} and {repo} replaced by the case's temp paths.
+fn expand(arg: &str, tmp: &Path) -> String {
+    arg.replace("{tmp}", &tmp.to_string_lossy())
+        .replace("{home}", &tmp.join("home").to_string_lossy())
+        .replace("{repo}", &tmp.join("repo").to_string_lossy())
+}
+
+/// Runs the devboard binary with `argv` in `cwd` under `envs`, feeding `stdin` when given, and returns (stdout, stderr, exit code).
+fn run(argv: &[String], cwd: &Path, envs: &[(String, String)], stdin: Option<&str>) -> (String, String, i32) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_devboard"));
+    cmd.args(argv).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    for k in CLEARED {
+        cmd.env_remove(k);
+    }
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().expect("spawn devboard");
+    {
+        let mut pipe = child.stdin.take().unwrap();
+        if let Some(s) = stdin {
+            pipe.write_all(s.as_bytes()).unwrap();
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
+/// Runs one golden case in a fresh temp dir and returns its normalised {stdout, stderr, code}.
+fn run_case(case: &Value) -> (String, String, i32) {
+    let dir = tempfile::tempdir().unwrap();
+    let tmp: PathBuf = dir.path().canonicalize().unwrap();
+    for d in ["home", "repo", "outside", "userhome"] {
+        std::fs::create_dir_all(tmp.join(d)).unwrap();
+    }
+    if let Some(files) = case.get("files").and_then(Value::as_object) {
+        for (rel, content) in files {
+            let p = tmp.join(expand(rel, &tmp));
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, expand(content.as_str().unwrap(), &tmp)).unwrap();
+        }
+    }
+    let mut envs: Vec<(String, String)> = vec![
+        ("DEVBOARD_HOME".into(), tmp.join("home").to_string_lossy().into_owned()),
+        ("DEVBOARD_NOTIFY".into(), "0".into()),
+        ("TZ".into(), "America/Sao_Paulo".into()),
+        ("HOME".into(), tmp.join("userhome").to_string_lossy().into_owned()),
+    ];
+    if let Some(extra) = case.get("env").and_then(Value::as_object) {
+        for (k, v) in extra {
+            envs.push((k.clone(), expand(v.as_str().unwrap(), &tmp)));
+        }
+    }
+    let cwd = tmp.join(case.get("cwd").and_then(Value::as_str).unwrap_or("repo"));
+    let argv = |v: &Value| -> Vec<String> {
+        v.as_array().unwrap().iter().map(|a| expand(a.as_str().unwrap(), &tmp)).collect()
+    };
+    for step in case.get("setup").and_then(Value::as_array).cloned().unwrap_or_default() {
+        let (_, err, code) = run(&argv(&step), &cwd, &envs, None);
+        if code != 0 && !case.get("setup_may_fail").and_then(Value::as_bool).unwrap_or(false) {
+            panic!("setup {step} failed ({code}): {err}");
+        }
+    }
+    let stdin = case.get("stdin").and_then(Value::as_str).map(|s| expand(s, &tmp));
+    let (out, err, code) = run(&argv(&case["run"]), &cwd, &envs, stdin.as_deref());
+    (normalize(&out, &tmp), normalize(&err, &tmp), code)
+}
+
+/// Replays every case in tests/golden/cases that has a recorded or hand-written expected file and asserts that the Rust binary matches it; cases with "match": "contains" compare the exit code and the listed stdout substrings only.
+#[test]
+fn golden_cases_match_v07() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let mut failures = Vec::new();
+    let mut names: Vec<_> = std::fs::read_dir(root.join("cases")).unwrap().map(|e| e.unwrap().path()).collect();
+    names.sort();
+    for path in names {
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let only = std::env::var("GOLDEN").ok();
+        if only.as_deref().is_some_and(|o| !name.contains(o)) {
+            continue;
+        }
+        let exp_path = root.join("expected").join(format!("{name}.json"));
+        let Ok(exp_text) = std::fs::read_to_string(&exp_path) else { continue };
+        let case: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let exp: Value = serde_json::from_str(&exp_text).unwrap();
+        let (out, err, code) = run_case(&case);
+        let want_code = exp["code"].as_i64().unwrap() as i32;
+        let ok = if case.get("match").and_then(Value::as_str) == Some("contains") {
+            code == want_code
+                && case["contains"].as_array().unwrap().iter().all(|c| out.contains(c.as_str().unwrap()))
+        } else {
+            code == want_code && out == exp["stdout"].as_str().unwrap() && err == exp["stderr"].as_str().unwrap()
+        };
+        if !ok {
+            failures.push(format!(
+                "--- {name}\nexpected code {want_code}, got {code}\nexpected stdout:\n{}\ngot stdout:\n{out}\nexpected stderr:\n{}\ngot stderr:\n{err}",
+                exp["stdout"].as_str().unwrap(),
+                exp["stderr"].as_str().unwrap()
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{} golden case(s) differ:\n{}", failures.len(), failures.join("\n"));
+}
