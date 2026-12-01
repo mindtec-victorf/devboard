@@ -7,7 +7,7 @@ import { load, t } from "./i18n.js";
 import { installKeys, showHelp } from "./keys.js";
 import { subscribe } from "./live.js";
 import { openPalette } from "./palette.js";
-import { applyBackground, closePicker, togglePicker } from "./picker.js";
+import { applyBackground, closePicker, loadBuiltins, togglePicker } from "./picker.js";
 import { go, onRoute } from "./router.js";
 import { renderTable } from "./table.js";
 import { h, icon, modal, swap, toast } from "./ui.js";
@@ -428,7 +428,7 @@ async function start() {
   applyTheme();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   const cfg = await get("/api/config");
-  await load(cfg.lang);
+  await Promise.all([load(cfg.lang), loadBuiltins()]);
   installKeys({
     palette,
     close: () => {

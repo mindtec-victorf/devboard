@@ -21,7 +21,7 @@ export async function loadBuiltins() {
 }
 
 /**
- * Returns the CSS `background-image` value of a board background: a built-in photo, the board's uploaded image, a gradient, or (with none set) a gradient picked from the board id.
+ * Returns the CSS `background-image` value of a board background: a built-in photo, the board's uploaded image, a gradient, or (with none set) a built-in photo picked from the board id, or a gradient when the built-ins are not loaded.
  * @param {{kind: string, id: string}|undefined} bg
  * @param {string} board
  * @param {number} [width] 600 asks for the small built-in variant used by tiles
@@ -30,9 +30,10 @@ export async function loadBuiltins() {
 export function backgroundCss(bg, board, width) {
   if (bg?.kind === "builtin") return `url("/backgrounds/${bg.id}${width && width <= 600 ? "-sm" : ""}.webp")`;
   if (bg?.kind === "upload") return `url("/api/b/${encodeURIComponent(board)}/background?v=${encodeURIComponent(bg.id)}")`;
-  const keys = Object.keys(GRADIENTS);
   if (bg?.kind === "gradient" && GRADIENTS[bg.id]) return GRADIENTS[bg.id];
   const n = [...String(board)].reduce((a, c) => a + c.charCodeAt(0), 0);
+  if (builtins?.length) return backgroundCss({ kind: "builtin", id: builtins[n % builtins.length].id }, board, width);
+  const keys = Object.keys(GRADIENTS);
   return GRADIENTS[keys[n % keys.length]];
 }
 
@@ -56,8 +57,9 @@ export async function applyBackground(bg, board) {
   };
   const credit = document.getElementById("credit");
   credit.textContent = "";
-  if (bg?.kind === "builtin") {
-    const info = (await loadBuiltins()).find((x) => x.id === bg.id);
+  const photo = /\/backgrounds\/(p\d+)\.webp/.exec(css)?.[1];
+  if (photo) {
+    const info = (await loadBuiltins()).find((x) => x.id === photo);
     if (info) credit.append(t("bg.credit", { by: info.by }), " · ", h("a", { href: info.url, target: "_blank", rel: "noopener" }, "Pexels"));
   }
   const url = /^url\("(.*)"\)$/.exec(css)?.[1];

@@ -40,3 +40,16 @@ def test_picker_upload_shows_after_load(page_at: Callable[[str], Any]) -> None:
     fc.value.set_files(str(f))
     pg.wait_for_function("() => [...document.querySelectorAll('.wall')].some(w => w.style.opacity === '1' && w.style.backgroundImage.includes('/api/b/checkout/background'))")
     assert api(page_at.base, "/api/b/checkout")[1]["board"]["background"]["kind"] == "upload"
+
+
+def test_builtin_photos(page_at: Callable[[str], Any]) -> None:
+    """A board with no background shows a built-in photo; the picker lists the 8 photos, and picking one shows it with its credit line."""
+    pg = page_at("#/b/docs-site")
+    pg.wait_for_function("() => [...document.querySelectorAll('.wall')].some(w => w.style.opacity === '1' && w.style.backgroundImage.includes('/backgrounds/p'))")
+    pg.click("button.pill:has-text('Background')")
+    pg.wait_for_selector("#picker.on")
+    photos = pg.locator('#picker .pg button[aria-label^="Photo by"]')
+    assert photos.count() == 8
+    photos.nth(5).click()
+    pg.wait_for_function("() => document.getElementById('credit').textContent.includes('Roberto_Nickson')")
+    assert api(page_at.base, "/api/b/docs-site")[1]["board"]["background"] == {"kind": "builtin", "id": "p2559941"}
