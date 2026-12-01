@@ -1,18 +1,10 @@
 #!/bin/sh
-# devboard installer for any agent: puts the `devboard` CLI on the PATH, links the skill into the
-# Agent Skills folders of the agents found on this machine, and writes their instruction blocks.
-#   curl -fsSL https://raw.githubusercontent.com/mindtec-victorf/devboard/main/install.sh | sh
-# Claude Code users: install the plugin instead (it also brings the SessionStart hook):
-#   /plugin marketplace add mindtec-victorf/devboard  then  /plugin install devboard@devboard
 set -eu
 REPO="${DEVBOARD_REPO:-https://github.com/mindtec-victorf/devboard}"
 APP="${DEVBOARD_APP:-$HOME/.local/share/devboard}"
 BIN="${DEVBOARD_BIN:-$HOME/.local/bin}"
 
-command -v python3 >/dev/null 2>&1 || { echo "devboard needs python3 (3.10+) on the PATH" >&2; exit 1; }
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || { echo "devboard needs Python 3.10+" >&2; exit 1; }
-
-if [ -n "${DEVBOARD_SRC:-}" ]; then          # a local checkout (development, tests)
+if [ -n "${DEVBOARD_SRC:-}" ]; then
   mkdir -p "$(dirname "$APP")"; rm -rf "$APP"; ln -s "$DEVBOARD_SRC" "$APP"
 elif [ -d "$APP/.git" ]; then
   git -C "$APP" pull --ff-only -q
@@ -24,9 +16,10 @@ fi
 mkdir -p "$BIN"
 chmod +x "$APP/scripts/devboard" 2>/dev/null || true
 ln -sf "$APP/scripts/devboard" "$BIN/devboard"
-echo "devboard: CLI at $BIN/devboard"
+"$BIN/devboard" version >/dev/null || { echo "devboard: could not install the devboard binary" >&2; exit 1; }
+echo "devboard: CLI at $BIN/devboard ($("$BIN/devboard" version))"
 
-for agent_home in "$HOME/.codex" "$HOME/.copilot"; do   # agents that read Agent Skills (SKILL.md) folders
+for agent_home in "$HOME/.codex" "$HOME/.copilot"; do
   [ -d "$agent_home" ] || continue
   mkdir -p "$agent_home/skills"
   ln -sfn "$APP/skills/devboard" "$agent_home/skills/devboard"

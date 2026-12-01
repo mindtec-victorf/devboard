@@ -183,6 +183,8 @@ pub enum Cmd {
     },
     #[command(about = "recompute messages, claims and attachments from the history")]
     Rebuild { #[command(flatten)] c: Common },
+    #[command(about = "print the devboard version")]
+    Version { #[command(flatten)] c: Common },
     #[command(about = "serve the page on 127.0.0.1")]
     Serve { #[command(flatten)] c: Common, #[arg(long, default_value_t = 8765)] port: u16, #[arg(long, help = "open the browser")] open: bool },
     #[command(about = "SessionStart hook entry point (reads the hook JSON on stdin)")]
@@ -206,10 +208,10 @@ pub fn parse() -> Cli {
     Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
 }
 
-/// Returns the default writer name: `DEVBOARD_AGENT` when non-empty, else `BOARD_ACTOR` when set (even empty), else `agent`.
+/// Returns the default writer name: `DEVBOARD_AGENT` when non-empty, else `BOARD_ACTOR` when non-empty, else `agent`.
 pub fn default_by() -> String {
-    if let Some(a) = std::env::var("DEVBOARD_AGENT").ok().filter(|a| !a.is_empty()) {
-        return a;
-    }
-    std::env::var("BOARD_ACTOR").unwrap_or_else(|_| "agent".into())
+    ["DEVBOARD_AGENT", "BOARD_ACTOR"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|a| !a.is_empty()))
+        .unwrap_or_else(|| "agent".into())
 }

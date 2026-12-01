@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use devboard::notify;
 
 /// Runs the notifier with DEVBOARD_NOTIFY_CMD writing title|body into a file and returns that file's content.

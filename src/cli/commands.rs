@@ -171,7 +171,7 @@ fn prepare(ctx: &Ctx) -> Result<()> {
 /// Runs one parsed command and prints its output.
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::from_env();
-    if !matches!(cli.cmd, Cmd::Hook { .. } | Cmd::Hint { .. } | Cmd::Migrate { .. }) {
+    if !matches!(cli.cmd, Cmd::Hook { .. } | Cmd::Hint { .. } | Cmd::Migrate { .. } | Cmd::Version { .. }) {
         prepare(&ctx)?;
     }
     match cli.cmd {
@@ -562,6 +562,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let path = crate::cli::setup_agent::setup(&agent, &home, &project, &cli)?;
             out(&format!("devboard instructions written to {}\n", path.display()));
         }
+        Cmd::Version { c: _ } => out(&format!("devboard {}\n", env!("CARGO_PKG_VERSION"))),
         Cmd::Serve { c: _, port, open } => {
             crate::server::serve(ctx.home.clone(), port, open)?;
         }

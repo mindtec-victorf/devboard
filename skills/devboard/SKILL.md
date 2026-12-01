@@ -10,8 +10,9 @@ agent's, a person's on the page — goes through the same door: lock, validate, 
 one event with who and when. That is what lets several agents and a person work on the same project
 without stepping on each other and without anyone re-reading everything to catch up.
 
-The CLI is `scripts/devboard.py` next to this file. In Claude Code run it as
-`python3 "${CLAUDE_PLUGIN_ROOT}/skills/devboard/scripts/devboard.py"` (the plugin puts nothing on the PATH);
+The CLI is one binary started by the launcher `scripts/devboard` at the plugin root. In Claude Code run it as
+`bash "${CLAUDE_PLUGIN_ROOT}/scripts/devboard"` (the plugin puts nothing on the PATH; the first run downloads the
+binary for this machine). `python3 "${CLAUDE_PLUGIN_ROOT}/skills/devboard/scripts/devboard.py"` still works;
 the standalone installer adds a `devboard` command. Below, `devboard` means either.
 
 ## Who you are
@@ -154,8 +155,9 @@ Batch file for `apply`:
 ]}
 ```
 
-Data: `$DEVBOARD_HOME` (default `~/.devboard`) — `<board>/board.json`, `cards/<id>.{json,md,jsonl}`,
-`files/<id>/`, `_archive.jsonl`, `rollouts/*/STATUS.json`. The page: `devboard serve` →
+Data: `$DEVBOARD_HOME` (default `~/.devboard`) — `devboard.db` (boards, cards, history), `<board>/cards/<id>.md`,
+`files/<id>/`, `rollouts/*/STATUS.json`. A data folder written by devboard 0.x is imported on first use (old files kept in
+`_legacy-0.x/`); `devboard export --format files` writes the 0.7 layout back. The page: `devboard serve` →
 `http://127.0.0.1:8765/` (people drag cards, tick the checklist, attach files, leave messages, see who
 holds what). UI language: `DEVBOARD_LANG` (translations in `web/i18n/`).
 

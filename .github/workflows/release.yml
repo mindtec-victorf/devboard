@@ -1,0 +1,70 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, cross: true, ext: "" }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-latest, cross: true, ext: "" }
+          - { target: x86_64-apple-darwin, os: macos-13, cross: false, ext: "" }
+          - { target: aarch64-apple-darwin, os: macos-latest, cross: false, ext: "" }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, cross: false, ext: ".exe" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cargo install cross --locked
+            cross build --release --target ${{ matrix.target }}
+          else
+            cargo build --release --target ${{ matrix.target }}
+          fi
+          v="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/devboard${{ matrix.ext }}" "dist/devboard-$v-${{ matrix.target }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release with checksums
+        run: |
+          cd dist && sha256sum devboard-* > SHA256SUMS && cd ..
+          gh release create "$GITHUB_REF_NAME" dist/* --title "devboard $GITHUB_REF_NAME" --notes-file CHANGELOG.md
+      - name: Pin the checksums in the launcher
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          sed -i "s/^VERSION=.*/VERSION=$v/" scripts/devboard
+          while read -r sum file; do
+            t="${file#devboard-$v-}"; t="${t%.exe}"; var="SHA256_$(echo "$t" | tr '-' '_')"
+            sed -i "s/^$var=.*/$var=$sum/" scripts/devboard
+          done < dist/SHA256SUMS
+          git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git checkout -b "pin-$GITHUB_REF_NAME"
+          git commit -am "launcher: pin the $GITHUB_REF_NAME checksums"
+          git push origin "pin-$GITHUB_REF_NAME"
+          gh pr create --title "launcher: pin the $GITHUB_REF_NAME checksums" --body "Checksums of the $GITHUB_REF_NAME release assets, so the plugin launcher can verify its download."
