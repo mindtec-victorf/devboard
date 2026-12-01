@@ -183,3 +183,41 @@ fn search_api() {
     assert_eq!(code, 400);
     assert!(body["error"].as_str().unwrap().starts_with("unknown filter 'foo'"));
 }
+
+/// Sends raw bytes as a POST with `X-Board: 1` and an `X-Filename`, returning (status, body bytes).
+fn post_bytes(s: &Srv, path: &str, name: &str, data: &[u8]) -> (u16, Vec<u8>) {
+    let mut c = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+    let head = format!("POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nX-Board: 1\r\nX-Filename: {name}\r\nContent-Length: {}\r\n\r\n", s.port, data.len());
+    c.write_all(head.as_bytes()).unwrap();
+    c.write_all(data).unwrap();
+    let mut buf = Vec::new();
+    c.read_to_end(&mut buf).unwrap();
+    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let status: u16 = String::from_utf8_lossy(&buf[..split]).split(' ').nth(1).unwrap().parse().unwrap();
+    (status, buf[split + 4..].to_vec())
+}
+
+#[test]
+fn background_upload_survives_reload_and_export() {
+    let s = start();
+    let png = b"\x89PNG\r\n\x1a\nfake-image-bytes";
+    let (code, body) = post_bytes(&s, "/api/b/p/background", "sky.png", png);
+    assert_eq!(code, 200, "{}", String::from_utf8_lossy(&body));
+    let bg = req(&s, "GET", "/api/b/p", None).1["board"]["background"].clone();
+    assert_eq!(bg["kind"], "upload");
+    assert_eq!(bg["id"].as_str().unwrap().len(), 8);
+    let mut c = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+    c.write_all(format!("GET /api/b/p/background HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", s.port).as_bytes()).unwrap();
+    let mut buf = Vec::new();
+    c.read_to_end(&mut buf).unwrap();
+    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&buf[..split]).to_lowercase();
+    assert!(head.starts_with("http/1.1 200") && head.contains("content-type: image/png"), "{head}");
+    assert_eq!(&buf[split + 4..], png);
+    assert_eq!(post_bytes(&s, "/api/b/p/background", "notes.txt", b"hi").0, 400);
+    assert_eq!(post_bytes(&s, "/api/b/user/background", "a.png", png).0, 405);
+    let out = s._t.path().join("out");
+    assert_eq!(dev(&s.home, &["export", "--format", "files", "--to", &out.to_string_lossy()]).1, 0);
+    let meta: Value = serde_json::from_str(&std::fs::read_to_string(out.join("p/board.json")).unwrap()).unwrap();
+    assert_eq!(meta["background"]["kind"], "upload");
+}

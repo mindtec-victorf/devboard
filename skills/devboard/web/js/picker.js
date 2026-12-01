@@ -29,7 +29,7 @@ export async function loadBuiltins() {
  */
 export function backgroundCss(bg, board, width) {
   if (bg?.kind === "builtin") return `url("/backgrounds/${bg.id}${width && width <= 600 ? "-sm" : ""}.webp")`;
-  if (bg?.kind === "upload") return `url("/api/b/${encodeURIComponent(board)}/background")`;
+  if (bg?.kind === "upload") return `url("/api/b/${encodeURIComponent(board)}/background?v=${encodeURIComponent(bg.id)}")`;
   const keys = Object.keys(GRADIENTS);
   if (bg?.kind === "gradient" && GRADIENTS[bg.id]) return GRADIENTS[bg.id];
   const n = [...String(board)].reduce((a, c) => a + c.charCodeAt(0), 0);

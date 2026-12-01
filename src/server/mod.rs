@@ -16,6 +16,42 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 const MAX_BODY: usize = 256_000;
+const MAX_BACKGROUND: usize = 10 * 1024 * 1024;
+const BACKGROUND_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "avif"];
+
+/// Stores an uploaded background of a regular board as `<board folder>/_bg.<ext>` (replacing any earlier one) and sets the board's background to {kind: upload, id: the first 8 hex digits of the image's sha1} (a new image gets a new id, so pages fetch it again); fails with a usage error for a file name whose extension is not png, jpg, jpeg, webp, gif or avif, and with the read-only error for the user and rollout boards. Answers 200 {background}.
+fn save_background(home: &std::path::Path, bid: &str, name: &str, bytes: &[u8]) -> Result<(u16, Value)> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    let mut db = Db::open_rw(home)?;
+    let b = crate::special::open(&db, bid)?;
+    let dir = b.writable()?.dir.clone();
+    if !BACKGROUND_EXTS.contains(&ext.as_str()) {
+        return Err(BoardError::Usage(format!("background must be an image ({})", BACKGROUND_EXTS.join(", "))));
+    }
+    for old in BACKGROUND_EXTS {
+        let _ = std::fs::remove_file(dir.join(format!("_bg.{old}")));
+    }
+    let tmp = dir.join(format!("_bg.{ext}.tmp"));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, dir.join(format!("_bg.{ext}")))?;
+    let id: String = {
+        use sha1::{Digest, Sha1};
+        Sha1::digest(bytes).iter().take(4).map(|b| format!("{b:02x}")).collect()
+    };
+    let value = json!({"kind": "upload", "id": id});
+    crate::store::admin::set_background(&mut db, bid, value.clone(), "human")?;
+    Ok((200, json!({"background": value})))
+}
+
+/// Returns the bytes and content type of a board's uploaded background (`<board folder>/_bg.<ext>`), or None when the board has none.
+fn background_file(home: &std::path::Path, bid: &str) -> Option<(Vec<u8>, String)> {
+    let db = ro(home).ok()?;
+    let dir = crate::store::board::Board::open(&db.conn, &db.home, bid).ok()?.dir;
+    BACKGROUND_EXTS.iter().find_map(|e| {
+        let p = dir.join(format!("_bg.{e}"));
+        std::fs::read(&p).ok().map(|b| (b, mime_guess::from_path(&p).first_or_octet_stream().essence_str().to_string()))
+    })
+}
 const MAX_UPLOAD: u64 = 2 * 1024 * 1024 * 1024;
 const TEXT_EXT: [&str; 13] = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "yaml", "yml", "xml", "sql", "ini", "toml"];
 
@@ -239,6 +275,13 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
             }, false)
             .await
         }
+        ["api", "b", bid, "background"] => {
+            let bid = bid.to_string();
+            match tokio::task::spawn_blocking(move || background_file(&home, &bid)).await {
+                Ok(Some((bytes, ctype))) => Response::builder().status(200).header("Content-Type", ctype).header("Cache-Control", "no-store").body(Body::from(bytes)).expect("response"),
+                _ => err(404, "not found"),
+            }
+        }
         ["api", "b", bid, rest @ ..] => {
             let bid = bid.to_string();
             let rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
@@ -386,6 +429,15 @@ async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     };
     let home = app.home.clone();
     let p: Vec<String> = parts;
+    if p.len() == 4 && p[0] == "api" && p[1] == "b" && p[3] == "background" {
+        if n as usize > MAX_BACKGROUND {
+            return err(413, "background image too large (10 MB at most)");
+        }
+        let name = unquote(req.headers().get("x-filename").and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BACKGROUND).await else { return err(413, "background image too large (10 MB at most)") };
+        let bid = p[2].clone();
+        return blocking(move || save_background(&home, &bid, &name, &bytes), true).await;
+    }
     if p == ["api", "ops"] {
         if n as usize > MAX_BODY {
             return err(413, "body too large");
