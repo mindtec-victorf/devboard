@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 /// Returns a devboard command for `home` with notices off and DEVBOARD_SHARED set to `shared`.
 fn cmd(home: &Path, shared: &str) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_devboard"));
-    c.env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").env("DEVBOARD_SHARED", shared).env_remove("DEVBOARD_AGENT").current_dir(home.parent().unwrap());
+    c.env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_ROLLOUTS").env_remove("DEVBOARD_LANG").env_remove("DEVBOARD_TEMPLATE").env_remove("BOARD_ACTOR").env("DEVBOARD_SHARED", shared).env_remove("DEVBOARD_AGENT").current_dir(home.parent().unwrap());
     c
 }
 

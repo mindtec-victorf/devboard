@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 /// Runs `devboard <args>` for `home` from `cwd` with extra env, feeding `stdin`; returns (stdout, stderr, code, elapsed).
 fn run(home: &Path, cwd: &Path, args: &[&str], env: &[(&str, &str)], stdin: &str) -> (String, String, i32, Duration) {
     let mut c = Command::new(env!("CARGO_BIN_EXE_devboard"));
-    c.args(args).current_dir(cwd).env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_AGENT");
+    c.args(args).current_dir(cwd).env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_ROLLOUTS").env_remove("DEVBOARD_LANG").env_remove("DEVBOARD_TEMPLATE").env_remove("BOARD_ACTOR").env_remove("DEVBOARD_AGENT");
     for (k, v) in env {
         c.env(k, v);
     }

@@ -343,7 +343,7 @@ impl Board {
 
     /// Pins a card to a column (a drag): with `rank` and the card's current column, only the rank changes so an automatic column stays automatic; leaving the blocked column also clears blocked and waiting in the same event; fails with `status must be one of todo, blocked, doing, final, done` for any other column.
     #[allow(clippy::too_many_arguments)]
-    pub fn move_(&self, db: &mut Db, cid: &str, status: &str, by: &str, etag: Option<&str>, src: Option<&str>, rank: Option<f64>) -> Result<Map<String, Value>> {
+    pub fn move_(&self, db: &mut Db, cid: &str, status: &str, by: &str, etag: Option<&str>, src: Option<&str>, rank: Option<Value>) -> Result<Map<String, Value>> {
         if !COLUMNS.contains(&status) {
             return Err(BoardError::Usage(format!("status must be one of {}", COLUMNS.join(", "))));
         }
@@ -353,7 +353,7 @@ impl Board {
             changes.insert("status".into(), json!(status));
         }
         if let Some(r) = rank {
-            changes.insert("rank".into(), json!(r));
+            changes.insert("rank".into(), r);
         }
         if status != "blocked" && column == "blocked" {
             changes.insert("blocked".into(), Value::Null);

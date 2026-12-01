@@ -229,7 +229,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
             let (tb, tc, linked) = b.target(&db, &card)?;
-            let rank = if linked { None } else { rank };
+            let rank = if linked { None } else { rank.map(|r| json!(r)) };
             let view = shown(&tb, linked, tb.move_(&mut db, &tc, &status, &by_of(&c), None, None, rank)?);
             out(&format!("{}\n", line(&view)));
         }
@@ -562,7 +562,9 @@ pub fn run(cli: Cli) -> Result<()> {
             let path = crate::cli::setup_agent::setup(&agent, &home, &project, &cli)?;
             out(&format!("devboard instructions written to {}\n", path.display()));
         }
-        _ => return Err(BoardError::Usage("not implemented".into())),
+        Cmd::Serve { c: _, port, open } => {
+            crate::server::serve(ctx.home.clone(), port, open)?;
+        }
     }
     Ok(())
 }

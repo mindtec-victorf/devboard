@@ -4,7 +4,7 @@ use std::process::Command;
 /// Runs the devboard binary in `repo` with DEVBOARD_HOME = `home`, notices off, and extra env pairs; returns (stdout, stderr, exit code).
 fn dev(home: &Path, repo: &Path, args: &[&str], env: &[(&str, &str)]) -> (String, String, i32) {
     let mut c = Command::new(env!("CARGO_BIN_EXE_devboard"));
-    c.args(args).current_dir(repo).env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_AGENT").env_remove("DEVBOARD_NOW");
+    c.args(args).current_dir(repo).env("DEVBOARD_HOME", home).env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_ROLLOUTS").env_remove("DEVBOARD_LANG").env_remove("DEVBOARD_TEMPLATE").env_remove("BOARD_ACTOR").env_remove("DEVBOARD_AGENT").env_remove("DEVBOARD_NOW");
     for (k, v) in env {
         c.env(k, v);
     }

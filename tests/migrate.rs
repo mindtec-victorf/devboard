@@ -17,7 +17,7 @@ fn dev(home: &Path, cwd: &Path, args: &[&str]) -> (String, String, i32) {
         .args(args)
         .current_dir(cwd)
         .env("DEVBOARD_HOME", home)
-        .env("DEVBOARD_NOTIFY", "0")
+        .env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_ROLLOUTS").env_remove("DEVBOARD_LANG").env_remove("DEVBOARD_TEMPLATE").env_remove("BOARD_ACTOR")
         .env("TZ", "America/Sao_Paulo")
         .env_remove("DEVBOARD_AGENT")
         .env_remove("DEVBOARD_ROLLOUTS")

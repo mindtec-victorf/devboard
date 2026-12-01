@@ -17,6 +17,12 @@ serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha1 = "0.10"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "macros"] }
+tokio-util = { version = "0.7", features = ["io", "io-util"] }
+futures-util = { version = "0.3", default-features = false }
+rust-embed = "8"
+mime_guess = "2"
 
 [dev-dependencies]
 tempfile = "3"
