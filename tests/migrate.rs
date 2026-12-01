@@ -89,6 +89,7 @@ fn migrate_moves_legacy_and_keeps_the_rest() {
     assert!(!err2.contains("migrated"), "migration message is shown once");
 }
 
+#[cfg(unix)]
 #[test]
 fn migrate_reads_match_python() {
     let (_t, dir) = fixture("rich");

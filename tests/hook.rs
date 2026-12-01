@@ -83,6 +83,7 @@ fn hook_reuses_0x_seen_files() {
     assert!(out.contains("the user answered agent's request"), "{out}");
 }
 
+#[cfg(unix)]
 #[test]
 fn hook_never_migrates() {
     let t = tempfile::tempdir().unwrap();
