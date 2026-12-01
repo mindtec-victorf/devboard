@@ -33,7 +33,18 @@ if ($env:DEVBOARD_BINARY) {
   $want = (($launcher | Where-Object { $_ -like "SHA256_x86_64_pc_windows_msvc=*" }) -replace "^SHA256_x86_64_pc_windows_msvc=", "").Trim()
   if (-not $want) { throw "devboard: this version has no Windows checksum yet; set DEVBOARD_BINARY to a devboard.exe" }
   $part = "$exe.part"
-  Invoke-WebRequest "$Releases/v$version/devboard-$version-x86_64-pc-windows-msvc.exe" -OutFile $part -UseBasicParsing
+  $asset = "devboard-$version-x86_64-pc-windows-msvc.exe"
+  try {
+    Invoke-WebRequest "$Releases/v$version/$asset" -OutFile $part -UseBasicParsing
+  } catch {
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "devboard: could not download $asset (a private repository needs the GitHub CLI, gh, logged in)" }
+    $dl = "$exe.download"
+    if (Test-Path $dl) { Remove-Item -Recurse -Force $dl }
+    gh release download "v$version" -R mindtec-victorf/devboard -p $asset -D $dl
+    if ($LASTEXITCODE -ne 0) { throw "devboard: could not download $asset" }
+    Move-Item (Join-Path $dl $asset) $part -Force
+    Remove-Item -Recurse -Force $dl
+  }
   if ((Get-FileHash $part -Algorithm SHA256).Hash.ToLower() -ne $want.ToLower()) {
     Remove-Item $part
     throw "devboard: the downloaded binary does not match its checksum; nothing was installed"

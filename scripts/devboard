@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 VERSION=1.0.0
-SHA256_x86_64_unknown_linux_musl=
-SHA256_aarch64_unknown_linux_musl=
+SHA256_x86_64_unknown_linux_musl=d64bcb77ed502959e92335bc1fcc5dcc47a5eecad9f4cda30cfc1d8769ea4749
+SHA256_aarch64_unknown_linux_musl=32f5b78e5c9c26cb4248c29afa5e8db008984a480f759cc0b0a082fcc28c06cb
 SHA256_x86_64_apple_darwin=
 SHA256_aarch64_apple_darwin=
-SHA256_x86_64_pc_windows_msvc=
+SHA256_x86_64_pc_windows_msvc=1d0189005d3a600b3e901bb816b77acdb19127e1a15cfe1e15ad264627e18972
 RELEASES="${DEVBOARD_RELEASES:-https://github.com/mindtec-victorf/devboard/releases/download}"
 
 self=$(readlink -f "$0" 2>/dev/null || echo "$0")
@@ -46,8 +46,11 @@ fetch() {
   mkdir -p "$cache"
   part="$bin.part.$$"
   url="$RELEASES/v$VERSION/devboard-$VERSION-$target$ext"
-  if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$part" "$url" || { rm -f "$part"; return 1; }
-  else wget -q -O "$part" "$url" || { rm -f "$part"; return 1; }; fi
+  asset="devboard-$VERSION-$target$ext"
+  if command -v curl >/dev/null 2>&1 && curl -fsSL -o "$part" "$url" 2>/dev/null; then :
+  elif command -v wget >/dev/null 2>&1 && wget -q -O "$part" "$url" 2>/dev/null; then :
+  elif [ -z "${DEVBOARD_RELEASES:-}" ] && command -v gh >/dev/null 2>&1 && gh release download "v$VERSION" -R mindtec-victorf/devboard -p "$asset" -D "$part.d" >/dev/null 2>&1 && mv "$part.d/$asset" "$part"; then rm -rf "$part.d"
+  else rm -rf "$part" "$part.d"; return 1; fi
   got=$(sha_of "$part")
   if [ "$got" != "$want" ]; then
     rm -f "$part"
