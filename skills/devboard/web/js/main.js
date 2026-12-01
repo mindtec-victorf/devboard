@@ -287,12 +287,16 @@ async function show(r) {
 let refreshTimer = 0;
 
 /**
- * Reloads the current route's data and redraws in place (no animation), at most every 250 ms; an open drawer reloads its card.
+ * Reloads the current route's data and redraws in place (no animation), at most every 250 ms and never while a card is being dragged (it waits for the drag to end); an open drawer reloads its card.
  * @returns {void}
  */
 function refresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
+    if (document.querySelector(".c.dragging")) {
+      addEventListener("dragend", refresh, { once: true });
+      return;
+    }
     try {
       await fetchRoute();
     } catch {

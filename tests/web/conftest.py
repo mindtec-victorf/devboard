@@ -10,6 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 EXE = "devboard.exe" if sys.platform == "win32" else "devboard"
+HANDLED = __import__("re").compile(r"Failed to load resource: the server responded with a status of 4\d\d")
 BIN = Path(os.environ.get("DEVBOARD_BIN", ROOT / "target" / "debug" / EXE))
 
 
@@ -20,7 +21,7 @@ def cli(env: dict[str, str], *args: str) -> str:
     return r.stdout
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture()
 def home() -> tuple[dict[str, str], Path]:
     """Returns (env, tmp) for a home seeded with the demo boards: checkout (a file on card 3, which claude-main holds; a request on card 4), docs-site, and the archived poc."""
     tmp = Path(tempfile.mkdtemp())
@@ -53,7 +54,7 @@ def server(home: tuple[dict[str, str], Path]) -> Iterator[str]:
 
 @pytest.fixture(params=[(1440, "light", "no-preference"), (1920, "dark", "reduce")], ids=["1440-light", "1920-dark-reduced"])
 def page_at(request: pytest.FixtureRequest, server: str) -> Iterator[Callable[[str], Any]]:
-    """Yields open(path) -> page: a Chromium page at the parameter's width, colour scheme and motion setting, opened at `<server>/<path>` once the view is ready; `open.page` is the page and `open.base` the URL. Console errors and requests outside the server fail the test at teardown."""
+    """Yields open(path) -> page: a Chromium page at the parameter's width, colour scheme and motion setting, opened at `<server>/<path>` once the view is ready; `open.page` is the page and `open.base` the URL. Console errors (except the 4xx responses the page handles, which Chromium logs as resource errors) and requests outside the server fail the test at teardown."""
     from playwright.sync_api import sync_playwright
 
     width, scheme, motion = request.param
@@ -63,15 +64,16 @@ def page_at(request: pytest.FixtureRequest, server: str) -> Iterator[Callable[[s
     page = ctx.new_page()
     errors: list[str] = []
     outside: list[str] = []
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not HANDLED.search(m.text) else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(server) and not r.url.startswith("data:") else None)
 
     def open_(path: str) -> Any:
-        """Opens `<server>/<path>` and waits until the view has rendered."""
+        """Opens `<server>/<path>` and waits until the view has rendered and its entry animations have finished."""
         page.goto(server + "/" + path)
         hash_ = path if path.startswith("#") else "#/"
         page.wait_for_selector(f'#view[data-route="{hash_}"]')
+        page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
         return page
 
     open_.page = page  # type: ignore[attr-defined]
