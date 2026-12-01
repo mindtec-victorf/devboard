@@ -220,6 +220,15 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
     match p.as_slice() {
         ["api", "config"] => json_resp(200, &config(&home)),
         ["api", "events"] => events(home, query(q, "since").and_then(|s| s.trim().parse::<i64>().ok())),
+        ["api", "search"] => {
+            let text = query(q, "q").unwrap_or_default();
+            blocking(move || {
+                let parsed = crate::query::parse(&text)?;
+                let found = crate::query::search(&ro(&home)?, &parsed)?;
+                Ok((200, Value::Array(found.into_iter().map(|(b, c)| json!({"board": b, "card": c})).collect())))
+            }, false)
+            .await
+        }
         ["api", "boards"] => blocking(move || Ok((200, json!(crate::store::admin::overview(Some(&ro(&home)?))?))), false).await,
         ["api", "rev"] => {
             let bid = query(q, "board").unwrap_or_default();

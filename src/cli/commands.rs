@@ -331,6 +331,13 @@ pub fn run(cli: Cli) -> Result<()> {
             }
             out(&s);
         }
+        Cmd::Search { c: _, query } => {
+            let q = crate::query::parse(&query)?;
+            let db = ctx.ro()?.expect("ro always opens");
+            let s: String = crate::query::search(&db, &q)?.iter().map(|(b, v)| format!("{b}  {}
+", line(v))).collect();
+            out(&s);
+        }
         Cmd::Inbox { c, watch } => {
             let render = |db: &Db| -> Result<String> {
                 let b = board_of(&ctx, Some(db), &c)?;
