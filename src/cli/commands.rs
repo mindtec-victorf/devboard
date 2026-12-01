@@ -330,6 +330,39 @@ pub fn run(cli: Cli) -> Result<()> {
             let m = b.reply(&mut db, &card, n, &text, &by_of(&c), None)?;
             out(&format!("{card}#{} answered\n", py_str(&m["n"])));
         }
+        Cmd::Attach { c, card, path, link } => {
+            let mut db = ctx.rw()?;
+            let b = board_of(&ctx, Some(&db), &c)?;
+            warn_claim(&b, &db, &card, &by_of(&c));
+            let f = b.attach(&mut db, &card, &path, link, &by_of(&c), None, &ctx.cwd)?;
+            let sha: String = f.get("sha1").and_then(Value::as_str).unwrap_or("").chars().take(12).collect();
+            out(&format!("{card}: attached {} ({}, {} B, sha1 {sha})\n", py_str(&f["name"]), py_str(&f["mode"]), py_str(&f["size"])));
+        }
+        Cmd::Detach { c, card, name } => {
+            let mut db = ctx.rw()?;
+            let b = board_of(&ctx, Some(&db), &c)?;
+            warn_claim(&b, &db, &card, &by_of(&c));
+            b.detach(&mut db, &card, &name, &by_of(&c), None)?;
+            out(&format!("{card}: detached {name}\n"));
+        }
+        Cmd::Files { c, card } => {
+            let db = ctx.ro()?;
+            let b = board_of(&ctx, db.as_ref(), &c)?;
+            let fs = b.files(&db.as_ref().expect("db").conn, &card)?;
+            if c.json {
+                out(&json_out(&Value::Array(fs.into_iter().map(Value::Object).collect())));
+                return Ok(());
+            }
+            let mut s = String::new();
+            for f in &fs {
+                let path = f.get("path").filter(|p| !p.is_null()).map(py_str).unwrap_or_default();
+                s.push_str(&format!("{}  {}  {} B  {path}\n", py_str(&f["name"]), py_str(&f["mode"]), py_str(&f["size"])));
+            }
+            if fs.is_empty() {
+                s.push_str("no attachments\n");
+            }
+            out(&s);
+        }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }
     Ok(())

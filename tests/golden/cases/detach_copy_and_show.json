@@ -1,0 +1,1 @@
+{"files":{"prd v1.md":"# PRD\n","Photo.png":"png","photo.png":"png2","long.bin":"0123456789"},"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","Login"],["attach","1","{tmp}/prd v1.md"],["attach","1","{tmp}/long.bin","--link"],["detach","1","prd v1.md"]],"run":["show","1","--events","0"]}

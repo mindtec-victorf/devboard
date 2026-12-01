@@ -28,3 +28,37 @@ fn claim_expired_frees() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("claimed: claude-x"));
 }
+
+#[test]
+fn safe_name_cases() {
+    let t = tempfile::tempdir().unwrap();
+    let (home, repo) = (t.path().join("home"), t.path().to_path_buf());
+    dev(&home, &repo, &["init", "p", "--title", "P", "--repo", "."], &[]);
+    dev(&home, &repo, &["add", "1", "--title", "A"], &[]);
+    let rlo = format!("a{}gpj.exe", '\u{202e}');
+    for (raw, want) in [(rlo.as_str(), "agpj.exe"), ("CON.txt", "_CON.txt"), (" note. ", "note")] {
+        std::fs::write(t.path().join(raw), b"x").unwrap();
+        let (out, err, code) = dev(&home, &repo, &["attach", "1", &t.path().join(raw).to_string_lossy()], &[]);
+        assert_eq!(code, 0, "{err}");
+        assert!(out.starts_with(&format!("1: attached {want} (copy, 1 B")), "{raw:?} -> {out}");
+        assert!(home.join("p/files/1").join(want).is_file());
+    }
+}
+
+#[test]
+fn short_upload_leaves_nothing() {
+    use devboard::store::{board::Board, db::Db};
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path().join("home");
+    let mut db = Db::open_rw(&home).unwrap();
+    let b = Board::init(&mut db, "p", "P", &[], None, t.path()).unwrap();
+    b.add(&mut db, "1", "A", Default::default(), None, "agent", None).unwrap();
+    let mut short: &[u8] = b"abc";
+    let err = b.attach_stream(&mut db, "1", "x.bin", &mut short, 10, "human", None).unwrap_err();
+    assert_eq!(err.render(), "error: upload ended early; nothing was attached");
+    let left: Vec<_> = std::fs::read_dir(home.join("p/files/1")).unwrap().collect();
+    assert!(left.is_empty());
+    let mut ok: &[u8] = b"abc";
+    let rec = b.attach_stream(&mut db, "1", "../../etc/pass\u{0}wd", &mut ok, 3, "human", None).unwrap();
+    assert_eq!((rec["name"].as_str(), rec["by"].as_str()), (Some("passwd"), Some("human")));
+}
