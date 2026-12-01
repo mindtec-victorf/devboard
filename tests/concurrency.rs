@@ -74,3 +74,16 @@ fn stale_lock_is_broken() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains(&format!("warning: removed a stale devboard lock held by {host}:9999999")), "{err}");
 }
+
+#[test]
+fn shared_mode_is_sticky() {
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path().join("home");
+    assert!(cmd(&home, "1").args(["init", "p", "--title", "P"]).status().unwrap().success());
+    let mut c = Command::new(env!("CARGO_BIN_EXE_devboard"));
+    c.env("DEVBOARD_HOME", &home).env("DEVBOARD_NOTIFY", "0").env_remove("DEVBOARD_SHARED").current_dir(t.path());
+    assert!(c.args(["add", "1", "--title", "A", "--board", "p"]).status().unwrap().success());
+    let conn = rusqlite::Connection::open(home.join("devboard.db")).unwrap();
+    let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+    assert_eq!(mode, "delete");
+}

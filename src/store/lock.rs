@@ -19,14 +19,14 @@ pub fn hostname() -> String {
         .unwrap_or_else(|| "localhost".into())
 }
 
-/// Returns whether the data root lives on a filesystem where SQLite's WAL cannot be trusted (a home shared between machines or between Windows and WSL): `DEVBOARD_SHARED=1|0` decides when set; on Linux the mount that holds the folder is looked up in /proc/mounts and 9p/v9fs/drvfs, SMB/CIFS, NFS, AFS and FUSE filesystems count as shared; other systems return false.
+/// Returns whether the data root lives on a filesystem where SQLite's WAL cannot be trusted (a home shared between machines or between Windows and WSL): `DEVBOARD_SHARED=1|0` decides when set; on Linux the mount that holds the folder is looked up in /proc/mounts and 9p/v9fs/drvfs, SMB/CIFS, NFS, AFS and FUSE filesystems count as shared; on Windows a UNC path (`\\\\server\\share`) counts as shared; other cases return false.
 pub fn detect_shared(home: &Path) -> bool {
-    if let Ok(v) = std::env::var("DEVBOARD_SHARED") {
-        match v.trim() {
-            "1" => return true,
-            "0" => return false,
-            _ => {}
-        }
+    if let Some(forced) = shared_env() {
+        return forced;
+    }
+    if cfg!(windows) {
+        let s = home.to_string_lossy();
+        return s.starts_with("\\\\") || s.starts_with("//");
     }
     if !cfg!(target_os = "linux") {
         return false;
@@ -49,6 +49,15 @@ pub fn detect_shared(home: &Path) -> bool {
         }
     }
     best.is_some_and(|(_, fs)| SHARED_FS.contains(&fs.as_str()) || fs.starts_with("fuse"))
+}
+
+/// Returns the shared mode forced by `DEVBOARD_SHARED` (`1` = shared, `0` = not shared), or None when it is unset or has another value.
+pub fn shared_env() -> Option<bool> {
+    match std::env::var("DEVBOARD_SHARED").ok()?.trim() {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
 }
 
 /// Returns whether a process id is alive on this machine (Linux: /proc/<pid> exists; elsewhere unknown counts as alive).

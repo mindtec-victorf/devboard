@@ -19,8 +19,8 @@ pub struct ImportReport {
     pub moved: Vec<PathBuf>,
 }
 
-/// Returns the board folders of a data root written by devboard 0.x: folders with a valid id holding a `board.json` or card `.json`/`.jsonl` files, sorted by name.
-fn board_dirs(home: &Path) -> Vec<(String, PathBuf)> {
+/// Returns the board folders of a data root that hold devboard 0.x files to import: folders with a valid id holding a `board.json`, or holding card `.json`/`.jsonl` files when the board is already in the database (`known`); other folders are left alone, as 0.x did. Sorted by name.
+fn board_dirs(home: &Path, known: &[String]) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(home) else { return vec![] };
     let mut out: Vec<(String, PathBuf)> = rd
         .flatten()
@@ -29,7 +29,7 @@ fn board_dirs(home: &Path) -> Vec<(String, PathBuf)> {
             let name = e.file_name().to_string_lossy().into_owned();
             is_id(&name).then_some((name, e.path()))
         })
-        .filter(|(_, p)| p.join("board.json").is_file() || !legacy_card_files(p).is_empty())
+        .filter(|(id, p)| p.join("board.json").is_file() || (known.contains(id) && !legacy_card_files(p).is_empty()))
         .collect();
     out.sort();
     out
@@ -53,19 +53,40 @@ fn legacy_card_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Returns whether a data root holds files written by devboard 0.x that the database does not have yet: a board folder with `board.json` or card `.json`/`.jsonl` files, or `_archive.jsonl`.
-pub fn has_legacy(home: &Path) -> bool {
-    home.join("_archive.jsonl").is_file() || !board_dirs(home).is_empty()
+/// Returns the ids of the boards already in the database of a data root (none when it has no database yet).
+pub fn known_boards(home: &Path) -> Vec<String> {
+    let Ok(Some(db)) = Db::open_ro(home) else { return vec![] };
+    let Ok(mut st) = db.conn.prepare("SELECT id FROM boards") else { return vec![] };
+    let rows = st.query_map([], |r| r.get::<_, String>(0)).map(|r| r.flatten().collect()).unwrap_or_default();
+    rows
 }
 
-/// Returns the lines of a 0.x `.jsonl` file split on `\n`, each kept byte for byte (a Windows `\r` stays, JSON readers treat it as whitespace), the empty piece after the last newline dropped.
-fn jsonl_lines(path: &Path) -> Vec<String> {
-    let text = String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned();
-    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
-    if lines.last().is_some_and(|l| l.is_empty()) {
-        lines.pop();
+/// Returns whether a data root holds files written by devboard 0.x that the database does not have yet: a board folder with `board.json`, card `.json`/`.jsonl` files of a board already in the database, or `_archive.jsonl`.
+pub fn has_legacy(home: &Path) -> bool {
+    home.join("_archive.jsonl").is_file() || !board_dirs(home, &known_boards(home)).is_empty()
+}
+
+/// Returns the lines of a 0.x `.jsonl` file split on `\n` with their 1-based numbers, each kept byte for byte (a Windows `\r` stays, JSON readers treat it as whitespace), as (number, Some(text)) for a line that is a JSON object and (number, None) for an unreadable one (not UTF-8, not JSON, not an object); the empty piece after the last newline is dropped.
+fn jsonl_lines(path: &Path) -> Vec<(usize, Option<String>)> {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    let mut parts: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+    if parts.last().is_some_and(|l| l.is_empty()) {
+        parts.pop();
     }
-    lines
+    parts
+        .into_iter()
+        .enumerate()
+        .map(|(i, raw)| {
+            let good = std::str::from_utf8(raw).ok().filter(|t| matches!(serde_json::from_str::<Value>(t), Ok(Value::Object(_))));
+            (i + 1, good.map(str::to_string))
+        })
+        .collect()
+}
+
+/// Returns the text of a 0.x JSON file when it is UTF-8 and a JSON object, else None.
+fn json_object_text(path: &Path) -> Option<String> {
+    let text = String::from_utf8(std::fs::read(path).ok()?).ok()?;
+    matches!(serde_json::from_str::<Value>(&text), Ok(Value::Object(_))).then_some(text)
 }
 
 /// Returns the history lines a card already has in the database, in order.
@@ -75,20 +96,14 @@ fn db_lines(conn: &Connection, board: &str, card: &str) -> Result<Vec<String>> {
     Ok(rows.flatten().collect())
 }
 
-/// Inserts history lines of a card (unreadable lines are counted and reported as `cards/<card>.jsonl:<line number>: unreadable event line`, numbered from `first_number`) and returns (events inserted, torn line reports).
-fn insert_lines(conn: &Connection, board: &str, card: &str, lines: &[String], first_number: usize) -> Result<(usize, Vec<String>)> {
-    let mut n = 0;
-    let mut torn = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        match serde_json::from_str::<Value>(line) {
-            Ok(Value::Object(ev)) => {
-                insert_event(conn, board, card, &ev, Some(line))?;
-                n += 1;
-            }
-            _ => torn.push(format!("cards/{card}.jsonl:{}: unreadable event line", first_number + i)),
+/// Inserts readable history lines of a card in order and returns how many were inserted.
+fn insert_lines(conn: &Connection, board: &str, card: &str, lines: &[String]) -> Result<usize> {
+    for line in lines {
+        if let Ok(Value::Object(ev)) = serde_json::from_str::<Value>(line) {
+            insert_event(conn, board, card, &ev, Some(line))?;
         }
     }
-    Ok((n, torn))
+    Ok(lines.len())
 }
 
 /// Appends report lines under a meta key (one per line, existing lines kept).
@@ -105,7 +120,7 @@ fn add_meta_lines(conn: &Connection, key: &str, lines: &[String]) -> Result<()> 
 
 /// Takes the 0.x per-board write locks (`<board>/.lock`) so a running devboard 0.x waits while its files are imported.
 fn lock_boards(home: &Path) -> Vec<File> {
-    board_dirs(home)
+    board_dirs(home, &known_boards(home))
         .into_iter()
         .filter_map(|(_, d)| {
             let f = std::fs::OpenOptions::new().create(true).append(true).open(d.join(".lock")).ok()?;
@@ -118,23 +133,37 @@ fn lock_boards(home: &Path) -> Vec<File> {
 /// Imports every 0.x file of a data root into the open connection: new boards with their cards and history, new cards and new history lines of known cards (a history that only extends what the database has), and archive records not imported yet. A board.json for a board already in the database, or a history that diverges from it, is moved to `_legacy-0.x/conflicts/` and reported by `validate`. Returns the report with the files to move once the transaction commits.
 pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
     let mut rep = ImportReport::default();
-    for (bid, dir) in board_dirs(home) {
-        let known: bool = conn.query_row("SELECT 1 FROM boards WHERE id = ?1", [&bid], |_| Ok(true)).optional().map_err(sql_err)?.unwrap_or(false);
+    let mut st = conn.prepare("SELECT id FROM boards").map_err(sql_err)?;
+    let known_ids: Vec<String> = st.query_map([], |r| r.get::<_, String>(0)).map_err(sql_err)?.flatten().collect();
+    drop(st);
+    for (bid, dir) in board_dirs(home, &known_ids) {
+        let known = known_ids.contains(&bid);
         let meta_file = dir.join("board.json");
         let mut torn_lines = Vec::new();
         let mut conflict_lines = Vec::new();
         if meta_file.is_file() {
-            if known {
-                conflict_lines.push(conflict(home, &meta_file, "board already in the database; not imported")?);
-                rep.conflicts += 1;
-            } else {
-                let text = std::fs::read_to_string(&meta_file)?;
-                conn.execute("INSERT INTO boards (id, meta_json) VALUES (?1, ?2)", params![bid, text]).map_err(sql_err)?;
-                rep.boards += 1;
-                rep.moved.push(meta_file.clone());
+            match json_object_text(&meta_file) {
+                None => {
+                    conflict_lines.push(conflict(home, &meta_file, "unreadable (not UTF-8 JSON); not imported")?);
+                    rep.conflicts += 1;
+                    add_meta_lines(conn, &format!("conflicts:{bid}"), &conflict_lines)?;
+                    continue;
+                }
+                Some(text) if known => {
+                    let stored: Option<String> = conn.query_row("SELECT meta_json FROM boards WHERE id = ?1", [&bid], |r| r.get(0)).optional().map_err(sql_err)?;
+                    if stored.as_deref() == Some(text.as_str()) {
+                        rep.moved.push(meta_file.clone());
+                    } else {
+                        conflict_lines.push(conflict(home, &meta_file, "board already in the database; not imported")?);
+                        rep.conflicts += 1;
+                    }
+                }
+                Some(text) => {
+                    conn.execute("INSERT INTO boards (id, meta_json) VALUES (?1, ?2)", params![bid, text]).map_err(sql_err)?;
+                    rep.boards += 1;
+                    rep.moved.push(meta_file.clone());
+                }
             }
-        } else if !known {
-            continue;
         }
         let files = legacy_card_files(&dir);
         let mut stems: Vec<String> = files.iter().filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).collect();
@@ -142,11 +171,29 @@ pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
         for cid in stems {
             let json_path = dir.join("cards").join(format!("{cid}.json"));
             let jsonl_path = dir.join("cards").join(format!("{cid}.jsonl"));
-            let file_lines = if jsonl_path.is_file() { jsonl_lines(&jsonl_path) } else { vec![] };
+            let card_text = if json_path.is_file() {
+                match json_object_text(&json_path) {
+                    Some(t) => Some(t),
+                    None => {
+                        for p in [&json_path, &jsonl_path] {
+                            if p.is_file() {
+                                let why = if *p == json_path { "unreadable (not UTF-8 JSON); not imported" } else { "kept with its unreadable card file; not imported" };
+                                conflict_lines.push(conflict(home, p, why)?);
+                                rep.conflicts += 1;
+                            }
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            let lines = if jsonl_path.is_file() { jsonl_lines(&jsonl_path) } else { vec![] };
+            let good: Vec<String> = lines.iter().filter_map(|(_, l)| l.clone()).collect();
             let have = db_lines(conn, &bid, &cid)?;
             let row: Option<String> = conn.query_row("SELECT json FROM cards WHERE board = ?1 AND id = ?2", params![bid, cid], |r| r.get(0)).optional().map_err(sql_err)?;
-            let extends = file_lines.len() >= have.len() && file_lines[..have.len()] == have[..];
-            let stale = have.len() > file_lines.len() && have[..file_lines.len()] == file_lines[..];
+            let extends = good.len() >= have.len() && good[..have.len()] == have[..];
+            let stale = have.len() > good.len() && have[..good.len()] == good[..];
             if !(extends || stale) {
                 for p in [&json_path, &jsonl_path] {
                     if p.is_file() {
@@ -157,14 +204,22 @@ pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
                 continue;
             }
             if extends {
-                let (n, torn) = insert_lines(conn, &bid, &cid, &file_lines[have.len()..], have.len() + 1)?;
-                rep.events += n;
-                rep.torn += torn.len();
-                torn_lines.extend(torn);
-                if json_path.is_file() {
-                    let text = std::fs::read_to_string(&json_path)?;
-                    let updated = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("updated").and_then(Value::as_str).map(str::to_string));
-                    conn.execute("INSERT OR REPLACE INTO cards (board, id, json, updated) VALUES (?1, ?2, ?3, ?4)", params![bid, cid, text, updated]).map_err(sql_err)?;
+                rep.events += insert_lines(conn, &bid, &cid, &good[have.len()..])?;
+                if have.is_empty() {
+                    for (n, l) in &lines {
+                        if l.is_none() {
+                            torn_lines.push(format!("cards/{cid}.jsonl:{n}: unreadable event line"));
+                        }
+                    }
+                }
+                if let Some(text) = &card_text {
+                    if row.as_deref() != Some(text.as_str()) {
+                        let updated = serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("updated").and_then(Value::as_str).map(str::to_string));
+                        conn.execute("INSERT OR REPLACE INTO cards (board, id, json, updated) VALUES (?1, ?2, ?3, ?4)", params![bid, cid, text, updated]).map_err(sql_err)?;
+                        if row.is_none() {
+                            rep.cards += 1;
+                        }
+                    }
                     let md_path = dir.join("cards").join(format!("{cid}.md"));
                     if let (Some((mtime, size)), Ok(md)) = (crate::store::board::file_stamp(&md_path), std::fs::read(&md_path)) {
                         conn.execute(
@@ -172,9 +227,6 @@ pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
                             params![bid, cid, mtime, size, md],
                         )
                         .map_err(sql_err)?;
-                    }
-                    if row.is_none() {
-                        rep.cards += 1;
                     }
                 }
             }
@@ -184,6 +236,7 @@ pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
                 }
             }
         }
+        rep.torn += torn_lines.len();
         add_meta_lines(conn, &format!("torn:{bid}"), &torn_lines)?;
         add_meta_lines(conn, &format!("conflicts:{bid}"), &conflict_lines)?;
     }
@@ -191,8 +244,8 @@ pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
     if archive.is_file() {
         let mut st = conn.prepare("SELECT line FROM archive_log").map_err(sql_err)?;
         let have: Vec<String> = st.query_map([], |r| r.get::<_, String>(0)).map_err(sql_err)?.flatten().collect();
-        for line in jsonl_lines(&archive) {
-            if !line.trim().is_empty() && !have.contains(&line) {
+        for (_, line) in jsonl_lines(&archive) {
+            if let Some(line) = line.filter(|l| !have.contains(l)) {
                 conn.execute("INSERT INTO archive_log (line) VALUES (?1)", [line]).map_err(sql_err)?;
             }
         }
@@ -210,8 +263,8 @@ fn conflict(home: &Path, p: &Path, why: &str) -> Result<String> {
     Ok(format!("{LEGACY}/conflicts/{}: {why}", rel.to_string_lossy().replace('\\', "/")))
 }
 
-/// Moves imported 0.x files into `<home>/_legacy-0.x/<timestamp>/` keeping their paths relative to the data root, and returns that folder.
-fn move_legacy(home: &Path, files: &[PathBuf]) -> Result<PathBuf> {
+/// Moves imported 0.x files into `<home>/_legacy-0.x/<timestamp>/` keeping their paths relative to the data root; returns that folder and a warning line for each file that could not be moved (left in place, so the next command imports nothing twice and retries the move).
+fn move_legacy(home: &Path, files: &[PathBuf]) -> (PathBuf, Vec<String>) {
     let stamp = chrono::Local::now().format("%Y%m%dT%H%M%S").to_string();
     let mut dest = home.join(LEGACY).join(&stamp);
     let mut k = 2;
@@ -219,16 +272,19 @@ fn move_legacy(home: &Path, files: &[PathBuf]) -> Result<PathBuf> {
         dest = home.join(LEGACY).join(format!("{stamp}-{k}"));
         k += 1;
     }
+    let mut warnings = Vec::new();
     for f in files {
         let rel = f.strip_prefix(home).unwrap_or(f);
         let to = dest.join(rel);
-        std::fs::create_dir_all(to.parent().unwrap_or(&dest))?;
-        std::fs::rename(f, &to)?;
+        let moved = std::fs::create_dir_all(to.parent().unwrap_or(&dest)).and_then(|_| std::fs::rename(f, &to));
+        if let Err(e) = moved {
+            warnings.push(format!("warning: could not move {} to {} ({e}); devboard retries on the next command", f.display(), dest.display()));
+        }
     }
-    Ok(dest)
+    (dest, warnings)
 }
 
-/// Imports the 0.x files of the data root into the database in one transaction (holding the 0.x board locks), then moves them into `_legacy-0.x/<timestamp>/`; returns the one-line report to print on stderr, or None when there was nothing to import. `fresh` selects the wording of a first migration.
+/// Imports the 0.x files of the data root into the database in one transaction (holding the 0.x board locks), then moves them into `_legacy-0.x/<timestamp>/` (a file that cannot be moved only adds a warning line); returns the report to print on stderr, or None when there was nothing to import or move. `fresh` selects the wording of a first migration.
 pub fn import_home(db: &mut Db, fresh: bool) -> Result<Option<String>> {
     let home = db.home.clone();
     if !has_legacy(&home) {
@@ -236,7 +292,10 @@ pub fn import_home(db: &mut Db, fresh: bool) -> Result<Option<String>> {
     }
     let _locks = lock_boards(&home);
     let rep = db.write(|ctx| import_into(&ctx.tx, &home))?;
-    let dir = if rep.moved.is_empty() { home.join(LEGACY) } else { move_legacy(&home, &rep.moved)? };
+    if rep.boards + rep.cards + rep.events + rep.conflicts == 0 && rep.moved.is_empty() {
+        return Ok(None);
+    }
+    let (dir, warnings) = if rep.moved.is_empty() { (home.join(LEGACY), vec![]) } else { move_legacy(&home, &rep.moved) };
     let what = format!("{} boards, {} cards, {} events", rep.boards, rep.cards, rep.events);
     let mut msg = if fresh {
         format!("migrated {what} from 0.x ({} unreadable lines skipped); old files kept in {}", rep.torn, dir.display())
@@ -245,6 +304,10 @@ pub fn import_home(db: &mut Db, fresh: bool) -> Result<Option<String>> {
     };
     if rep.conflicts > 0 {
         msg.push_str(&format!("; {} conflicting file(s) kept in {} (see validate)", rep.conflicts, home.join(LEGACY).join("conflicts").display()));
+    }
+    for w in warnings {
+        msg.push('\n');
+        msg.push_str(&w);
     }
     Ok(Some(msg))
 }

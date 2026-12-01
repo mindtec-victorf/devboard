@@ -227,3 +227,69 @@ fn crlf_history_lines_roundtrip() {
     assert_eq!(dev(&home, &dir, &["export", "--to", &out.to_string_lossy()]).2, 0);
     assert_eq!(std::fs::read_to_string(out.join("p/cards/2.jsonl")).unwrap(), crlf);
 }
+
+#[test]
+fn unreadable_legacy_file_does_not_block_other_boards() {
+    let (_t, dir) = fixture("rich");
+    let home = dir.join("home");
+    std::fs::write(home.join("p/cards/2.json"), b"{\"id\": \"2\", \"title\": \"caf\xe9\"}\n").unwrap();
+    let (out, err, code) = dev(&home, &dir, &["summary", "--board", "src"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Alpha"), "{out}");
+    assert!(err.contains("conflicting file"), "{err}");
+    assert!(home.join("_legacy-0.x/conflicts/p/cards/2.json").is_file());
+    let (out, _, code) = dev(&home, &dir, &["validate", "--board", "p"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("_legacy-0.x/conflicts/p/cards/2.json: unreadable"), "{out}");
+    let (_, err2, code2) = dev(&home, &dir, &["summary", "--board", "src"]);
+    assert_eq!((code2, err2.as_str()), (0, ""));
+}
+
+#[test]
+fn torn_card_json_is_skipped_not_imported() {
+    let (_t, dir) = fixture("rich");
+    let home = dir.join("home");
+    std::fs::write(home.join("p/cards/2.json"), "{\"id\": \"2\", \"title\": \"half").unwrap();
+    let (_, err, code) = dev(&home, &dir, &["migrate"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.starts_with("migrated 3 boards, 4 cards"), "{err}");
+    let (out, _, code) = dev(&home, &dir, &["summary", "--board", "p"]);
+    assert_eq!(code, 0);
+    assert!(!out.contains("None"), "{out}");
+    let (_, _, code) = dev(&home, &dir, &["show", "1", "--board", "p"]);
+    assert_eq!(code, 0);
+    let (out, _, _) = dev(&home, &dir, &["validate", "--board", "p"]);
+    assert!(out.contains("p/cards/2.json: unreadable"), "{out}");
+}
+
+#[test]
+fn folder_without_board_json_is_ignored_quietly() {
+    let (_t, dir) = fixture("rich");
+    let home = dir.join("home");
+    assert_eq!(dev(&home, &dir, &["migrate"]).2, 0);
+    std::fs::create_dir_all(home.join("loose/cards")).unwrap();
+    std::fs::write(home.join("loose/cards/1.json"), "{\"id\": \"1\", \"title\": \"x\"}\n").unwrap();
+    let (_, err, code) = dev(&home, &dir, &["summary", "--board", "p"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+#[test]
+fn failed_legacy_move_does_not_block_commands() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_t, dir) = fixture("rich");
+    let home = dir.join("home");
+    let cards = home.join("src/cards");
+    std::fs::set_permissions(&cards, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let (out, err, code) = dev(&home, &dir, &["summary", "--board", "src"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Alpha"));
+    assert!(err.contains("warning: could not move") && err.contains("src/cards/a1.json"), "{err}");
+    let (_, err, code) = dev(&home, &dir, &["note", "a1", "still works", "--board", "src"]);
+    assert_eq!(code, 0, "{err}");
+    std::fs::set_permissions(&cards, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (out, err, code) = dev(&home, &dir, &["show", "a1", "--board", "src", "--events", "0"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out.matches("agent note from source").count(), 1, "{out}");
+    assert!(!cards.join("a1.json").exists());
+    assert!(!err.contains("conflict"), "{err}");
+}

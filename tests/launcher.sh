@@ -41,4 +41,10 @@ i=0
 while [ ! -x "$WORK/cache2/devboard-1.0.0" ] && [ ! -x "$WORK/cache2/devboard-1.0.0.exe" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
 [ -x "$WORK/cache2/devboard-1.0.0" ] || [ -x "$WORK/cache2/devboard-1.0.0.exe" ] || fail "the hook must download the binary in the background"
 
+mkdir -p "$WORK/fakebin" "$WORK/h2/bin"
+printf '#!/bin/sh\nexit 99\n' > "$WORK/fakebin/bash"; chmod +x "$WORK/fakebin/bash"
+cp "$BIN" "$WORK/h2/bin/devboard-1.0.0"
+out=$(PATH="$WORK/fakebin:$PATH" DEVBOARD_HOME="$WORK/h2" python3 "$ROOT/skills/devboard/scripts/devboard.py" version) || fail "shim must prefer a cached binary over bash"
+[ "$out" = "devboard 1.0.0" ] || fail "shim cached binary output: $out"
+
 echo "launcher tests passed"

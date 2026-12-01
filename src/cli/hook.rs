@@ -22,11 +22,14 @@ pub fn cli_invocation() -> String {
     quote(&exe.to_string_lossy())
 }
 
-/// Opens the data for the hook and hint without writing anything: the database read-only with a 150 ms busy timeout, or, for a data root that only devboard 0.x wrote, an in-memory copy of its files.
+/// Opens the data for the hook and hint without writing anything: the database read-only with a 150 ms busy timeout, or, for a data root that only devboard 0.x wrote (no database, or one still without boards), an in-memory copy of its files.
 fn open_quiet(home: &Path) -> crate::error::Result<Option<Db>> {
     if let Some(db) = Db::open_ro(home)? {
         db.conn.busy_timeout(std::time::Duration::from_millis(150)).map_err(crate::store::db::sql_err)?;
-        return Ok(Some(db));
+        let boards: i64 = db.conn.query_row("SELECT count(*) FROM boards", [], |r| r.get(0)).map_err(crate::store::db::sql_err)?;
+        if boards > 0 || !crate::migrate::import::has_legacy(home) {
+            return Ok(Some(db));
+        }
     }
     if crate::migrate::import::has_legacy(home) {
         return Ok(Some(crate::migrate::import::read_legacy(home)?));

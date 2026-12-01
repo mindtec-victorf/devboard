@@ -40,16 +40,18 @@ fn configure(conn: &Connection) -> Result<()> {
 }
 
 impl Db {
-    /// Opens the database of `home` for writing, creating the folder, the file and the schema when missing; the journal is WAL, or DELETE with the shared-home lock when the folder is on a shared filesystem (see `lock::detect_shared`).
+    /// Opens the database of `home` for writing, creating the folder, the file and the schema when missing; the journal is WAL, or DELETE with the shared-home lock when the folder is on a shared filesystem (see `lock::detect_shared`) or the database is already in DELETE mode because another machine or system detected one (shared mode is sticky unless DEVBOARD_SHARED forces it).
     pub fn open_rw(home: &Path) -> Result<Db> {
         std::fs::create_dir_all(home)?;
-        let shared = crate::store::lock::detect_shared(home);
-        let _guard = if shared { Some(crate::store::lock::HomeLock::acquire(home)?) } else { None };
         let conn = Connection::open(db_path(home)).map_err(sql_err)?;
         configure(&conn)?;
+        let current: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).map_err(sql_err)?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(sql_err)?;
+        let was_shared = version > 0 && current.eq_ignore_ascii_case("delete");
+        let shared = crate::store::lock::shared_env().unwrap_or_else(|| was_shared || crate::store::lock::detect_shared(home));
+        let _guard = if shared { Some(crate::store::lock::HomeLock::acquire(home)?) } else { None };
         let mode = if shared { "PRAGMA journal_mode=DELETE" } else { "PRAGMA journal_mode=WAL" };
         conn.query_row(mode, [], |r| r.get::<_, String>(0)).map_err(sql_err)?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(sql_err)?;
         if version < schema::VERSION {
             conn.execute_batch(schema::SQL).map_err(sql_err)?;
             conn.pragma_update(None, "user_version", schema::VERSION).map_err(sql_err)?;
