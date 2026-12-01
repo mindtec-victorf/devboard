@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 pub struct Db {
     pub conn: Connection,
     pub home: PathBuf,
+    pub shared: bool,
 }
 
 pub struct WriteCtx<'a> {
@@ -39,25 +40,28 @@ fn configure(conn: &Connection) -> Result<()> {
 }
 
 impl Db {
-    /// Opens the database of `home` for writing, creating the folder, the file and the schema when missing, and switching the journal to WAL.
+    /// Opens the database of `home` for writing, creating the folder, the file and the schema when missing; the journal is WAL, or DELETE with the shared-home lock when the folder is on a shared filesystem (see `lock::detect_shared`).
     pub fn open_rw(home: &Path) -> Result<Db> {
         std::fs::create_dir_all(home)?;
+        let shared = crate::store::lock::detect_shared(home);
+        let _guard = if shared { Some(crate::store::lock::HomeLock::acquire(home)?) } else { None };
         let conn = Connection::open(db_path(home)).map_err(sql_err)?;
         configure(&conn)?;
-        conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0)).map_err(sql_err)?;
+        let mode = if shared { "PRAGMA journal_mode=DELETE" } else { "PRAGMA journal_mode=WAL" };
+        conn.query_row(mode, [], |r| r.get::<_, String>(0)).map_err(sql_err)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(sql_err)?;
         if version < schema::VERSION {
             conn.execute_batch(schema::SQL).map_err(sql_err)?;
             conn.pragma_update(None, "user_version", schema::VERSION).map_err(sql_err)?;
         }
-        Ok(Db { conn, home: home.to_path_buf() })
+        Ok(Db { conn, home: home.to_path_buf(), shared })
     }
 
     /// Returns an empty in-memory database for `home`, used to read a data root that has no database yet (rollout ledgers and an empty board list still work).
     pub fn empty(home: &Path) -> Result<Db> {
         let conn = Connection::open_in_memory().map_err(sql_err)?;
         conn.execute_batch(schema::SQL).map_err(sql_err)?;
-        Ok(Db { conn, home: home.to_path_buf() })
+        Ok(Db { conn, home: home.to_path_buf(), shared: false })
     }
 
     /// Opens the database of `home` read-only; returns None when the database file does not exist yet.
@@ -69,11 +73,12 @@ impl Db {
         let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
             .map_err(sql_err)?;
         configure(&conn)?;
-        Ok(Some(Db { conn, home: home.to_path_buf() }))
+        Ok(Some(Db { conn, home: home.to_path_buf(), shared: false }))
     }
 
-    /// Runs `f` inside one `BEGIN IMMEDIATE` transaction and commits it; when `f` or the commit fails, the transaction rolls back and every card text written through `WriteCtx::write_md` gets its previous bytes back (or is removed when it did not exist).
+    /// Runs `f` inside one `BEGIN IMMEDIATE` transaction (holding the shared-home lock first in shared mode) and commits it; when `f` or the commit fails, the transaction rolls back and every card text written through `WriteCtx::write_md` gets its previous bytes back (or is removed when it did not exist).
     pub fn write<T>(&mut self, f: impl FnOnce(&mut WriteCtx) -> Result<T>) -> Result<T> {
+        let _guard = if self.shared { Some(crate::store::lock::HomeLock::acquire(&self.home)?) } else { None };
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(sql_err)?;
         let mut ctx = WriteCtx { tx, undo: Vec::new() };
         let out = f(&mut ctx);
