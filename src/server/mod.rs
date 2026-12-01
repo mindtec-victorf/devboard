@@ -1,3 +1,4 @@
+pub mod live;
 mod ops;
 
 use crate::error::{BoardError, Result};
@@ -218,6 +219,7 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
     let p: Vec<&str> = parts.iter().map(String::as_str).collect();
     match p.as_slice() {
         ["api", "config"] => json_resp(200, &config(&home)),
+        ["api", "events"] => events(home, query(q, "since").and_then(|s| s.trim().parse::<i64>().ok())),
         ["api", "boards"] => blocking(move || Ok((200, json!(crate::store::admin::overview(Some(&ro(&home)?))?))), false).await,
         ["api", "rev"] => {
             let bid = query(q, "board").unwrap_or_default();
@@ -255,6 +257,40 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
         }
         _ => err(404, "not found"),
     }
+}
+
+/// Streams changes as Server-Sent Events (`text/event-stream`), checking every 500 ms for events after `since` (None = from now) and edited card texts (see `live::Watch::poll`), with a `: ping` comment every 15 s; a failed check ends the stream.
+fn events(home: PathBuf, since: Option<i64>) -> Response {
+    use futures_util::stream;
+    let state = (home, since, None::<live::Watch>, 0u32);
+    let s = stream::unfold(Some(state), |state| async move {
+        let (home, since, watch, tick) = state?;
+        if tick > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        let dir = home.clone();
+        let polled = tokio::task::spawn_blocking(move || -> Result<(live::Watch, String)> {
+            let db = ro(&dir)?;
+            let mut w = match watch {
+                Some(w) => w,
+                None => live::Watch::new(&db, since)?,
+            };
+            let text = live::sse_text(&w.poll(&db)?);
+            Ok((w, text))
+        })
+        .await;
+        let Ok(Ok((w, mut text))) = polled else { return None };
+        if tick % 30 == 29 {
+            text.push_str(": ping\n\n");
+        }
+        Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(text)), Some((home, since, Some(w), tick + 1))))
+    });
+    Response::builder()
+        .status(200)
+        .header("Content-Type", "text/event-stream")
+        .header("Cache-Control", "no-cache")
+        .body(Body::from_stream(s))
+        .expect("response")
 }
 
 /// Returns whether a language code looks like `xx`, `xxx` or `xx-YYYY` (letters, then an optional 2–4 letters/digits region).

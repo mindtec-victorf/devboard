@@ -168,6 +168,25 @@ fn prepare(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
+/// Prints `render`'s text; with `watch`, keeps checking every 500 ms and, after each change to events or card texts, prints one empty line and the text again, until the process is stopped.
+fn print_watching(ctx: &Ctx, watch: bool, render: impl Fn(&Db) -> Result<String>) -> Result<()> {
+    let db = ctx.ro()?.expect("ro always opens");
+    out(&render(&db)?);
+    if !watch {
+        return Ok(());
+    }
+    let mut w = crate::server::live::Watch::new(&db, None)?;
+    w.poll(&db)?;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let db = ctx.ro()?.expect("ro always opens");
+        let c = w.poll(&db)?;
+        if c.reset || !c.events.is_empty() || !c.md.is_empty() {
+            out(&format!("\n{}", render(&db)?));
+        }
+    }
+}
+
 /// Runs one parsed command and prints its output.
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::from_env();
@@ -233,18 +252,16 @@ pub fn run(cli: Cli) -> Result<()> {
             let view = shown(&tb, linked, tb.move_(&mut db, &tc, &status, &by_of(&c), None, None, rank)?);
             out(&format!("{}\n", line(&view)));
         }
-        Cmd::Summary { c, column } => {
-            let db = ctx.ro()?;
-            let b = board_of(&ctx, db.as_ref(), &c)?;
-            let mut cs = b.cards_with(db.as_ref().expect("board implies db"), c.json)?;
-            if let Some(col) = column.filter(|c| !c.is_empty()) {
-                cs.retain(|c| c.get("column").and_then(Value::as_str) == Some(col.as_str()));
-            }
-            if c.json {
-                out(&json_out(&json!({"board": b.meta(), "cards": cs})));
-                return Ok(());
-            }
-            out(&summary_text(&b, &cs));
+        Cmd::Summary { c, column, watch } => {
+            let render = |db: &Db| -> Result<String> {
+                let b = board_of(&ctx, Some(db), &c)?;
+                let mut cs = b.cards_with(db, c.json)?;
+                if let Some(col) = column.as_deref().filter(|c| !c.is_empty()) {
+                    cs.retain(|c| c.get("column").and_then(Value::as_str) == Some(col));
+                }
+                Ok(if c.json { json_out(&json!({"board": b.meta(), "cards": cs})) } else { summary_text(&b, &cs) })
+            };
+            print_watching(&ctx, watch, render)?;
         }
         Cmd::Show { c, card, events } => {
             let db = ctx.ro()?;
@@ -314,21 +331,22 @@ pub fn run(cli: Cli) -> Result<()> {
             }
             out(&s);
         }
-        Cmd::Inbox { c } => {
-            let db = ctx.ro()?;
-            let b = board_of(&ctx, db.as_ref(), &c)?;
-            let msgs = b.inbox(db.as_ref().expect("db"), "agent")?;
-            if c.json {
-                out(&json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
-                return Ok(());
-            }
-            let mut s: String = msgs.iter().map(|m| message_line(m) + "\n").collect();
-            if msgs.is_empty() {
-                s.push_str("nothing waiting for the agent\n");
-            } else {
-                s.push_str(&format!("{} message(s) waiting; answer with devboard.py reply <card> <n> \"...\"\n", msgs.len()));
-            }
-            out(&s);
+        Cmd::Inbox { c, watch } => {
+            let render = |db: &Db| -> Result<String> {
+                let b = board_of(&ctx, Some(db), &c)?;
+                let msgs = b.inbox(db, "agent")?;
+                if c.json {
+                    return Ok(json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
+                }
+                let mut s: String = msgs.iter().map(|m| message_line(m) + "\n").collect();
+                if msgs.is_empty() {
+                    s.push_str("nothing waiting for the agent\n");
+                } else {
+                    s.push_str(&format!("{} message(s) waiting; answer with devboard.py reply <card> <n> \"...\"\n", msgs.len()));
+                }
+                Ok(s)
+            };
+            print_watching(&ctx, watch, render)?;
         }
         Cmd::Ask { c, card, text } => {
             let mut db = ctx.rw()?;

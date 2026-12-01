@@ -105,7 +105,7 @@ pub enum Cmd {
         #[arg(long, help = "untick instead")] undo: bool,
     },
     #[command(about = "one line per card")]
-    Summary { #[command(flatten)] c: Common, #[arg(long)] column: Option<String> },
+    Summary { #[command(flatten)] c: Common, #[arg(long)] column: Option<String>, #[arg(long)] watch: bool },
     #[command(about = "card + .md + last events")]
     Show {
         #[command(flatten)] c: Common,
@@ -148,7 +148,7 @@ pub enum Cmd {
         #[arg(long, allow_negative_numbers = true, help = "place in the column (lower goes first); in the same column only the place changes")] rank: Option<f64>,
     },
     #[command(about = "messages the humans left for the agent (read at the start of a round)")]
-    Inbox { #[command(flatten)] c: Common },
+    Inbox { #[command(flatten)] c: Common, #[arg(long)] watch: bool },
     #[command(about = "ask the user for something; the card is for the user until they answer")]
     Ask { #[command(flatten)] c: Common, card: String, text: String },
     #[command(about = "requests the agents left for the user (--all: every board)")]
