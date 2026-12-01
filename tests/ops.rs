@@ -221,3 +221,49 @@ fn background_upload_survives_reload_and_export() {
     let meta: Value = serde_json::from_str(&std::fs::read_to_string(out.join("p/board.json")).unwrap()).unwrap();
     assert_eq!(meta["background"]["kind"], "upload");
 }
+
+/// Sends a GET and returns (status, content type, body bytes).
+fn get_raw(s: &Srv, path: &str) -> (u16, String, Vec<u8>) {
+    let mut c = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+    c.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", s.port).as_bytes()).unwrap();
+    let mut buf = Vec::new();
+    c.read_to_end(&mut buf).unwrap();
+    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&buf[..split]).to_lowercase();
+    let status: u16 = head.split(' ').nth(1).unwrap().parse().unwrap();
+    let ctype = head.lines().find_map(|l| l.strip_prefix("content-type: ")).unwrap_or("").to_string();
+    (status, ctype, buf[split + 4..].to_vec())
+}
+
+#[test]
+fn builtin_backgrounds_download_once_and_cache() {
+    let s = start();
+    let src = s._t.path().join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join("417074-1920.jpg"), b"big-photo").unwrap();
+    std::fs::write(src.join("417074-600.jpg"), b"small-photo").unwrap();
+    let url = format!("file:///{}/{{n}}-{{w}}.jpg", src.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_devboard"))
+        .args(["serve", "--port", "0"])
+        .env("DEVBOARD_HOME", &s.home)
+        .env("DEVBOARD_NOTIFY", "0")
+        .env("DEVBOARD_BACKGROUNDS_URL", &url)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let port: u16 = line.split("127.0.0.1:").nth(1).unwrap().split('/').next().unwrap().parse().unwrap();
+    let s2 = Srv { child, port, home: s.home.clone(), _t: tempfile::tempdir().unwrap() };
+    assert_eq!(get_raw(&s2, "/backgrounds/p417074.jpg"), (200, "image/jpeg".into(), b"big-photo".to_vec()));
+    assert_eq!(get_raw(&s2, "/backgrounds/p417074-sm.jpg").2, b"small-photo");
+    assert_eq!(std::fs::read(s.home.join("_backgrounds/p417074.jpg")).unwrap(), b"big-photo");
+    std::fs::remove_dir_all(&src).unwrap();
+    assert_eq!(get_raw(&s2, "/backgrounds/p417074.jpg").2, b"big-photo");
+    assert_eq!(get_raw(&s2, "/backgrounds/p534164.jpg").0, 404);
+    assert_eq!(get_raw(&s2, "/backgrounds/p999.jpg").0, 404);
+    assert_eq!(get_raw(&s2, "/backgrounds/..%2Fdevboard.db").0, 404);
+    let (code, ctype, body) = get_raw(&s2, "/backgrounds/credits.json");
+    assert_eq!((code, ctype.as_str()), (200, "application/json"));
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap().as_array().unwrap().len(), 8);
+}

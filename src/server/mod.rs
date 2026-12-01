@@ -43,6 +43,35 @@ fn save_background(home: &std::path::Path, bid: &str, name: &str, bytes: &[u8]) 
     Ok((200, json!({"background": value})))
 }
 
+/// Returns a built-in background photo (`p<n>.jpg`, 1920 px, or `p<n>-sm.jpg`, 600 px) for an id listed in the embedded `backgrounds/credits.json`. The first request downloads it with `curl` from Pexels (`DEVBOARD_BACKGROUNDS_URL`, with `{n}` and `{w}` placeholders, replaces the source) into `<home>/_backgrounds/`; later requests read that copy. Returns None for an unlisted id, or when the photo is not cached and cannot be downloaded (no network, no curl).
+fn builtin_background(home: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+    let (stem, small) = match name.strip_suffix("-sm.jpg") {
+        Some(s) => (s, true),
+        None => (name.strip_suffix(".jpg")?, false),
+    };
+    let listed: Value = serde_json::from_slice(&Web::get("backgrounds/credits.json")?.data).ok()?;
+    if !listed.as_array()?.iter().any(|c| c["id"] == stem) {
+        return None;
+    }
+    let n = stem.strip_prefix('p').filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?;
+    let dir = home.join("_backgrounds");
+    let path = dir.join(name);
+    if let Ok(bytes) = std::fs::read(&path) {
+        return Some(bytes);
+    }
+    let template = std::env::var("DEVBOARD_BACKGROUNDS_URL").unwrap_or_else(|_| "https://images.pexels.com/photos/{n}/pexels-photo-{n}.jpeg?auto=compress&cs=tinysrgb&w={w}".into());
+    let url = template.replace("{n}", n).replace("{w}", if small { "600" } else { "1920" });
+    std::fs::create_dir_all(&dir).ok()?;
+    let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
+    let ok = std::process::Command::new("curl").args(["-fsSL", "--max-time", "30", "-o"]).arg(&tmp).arg(&url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    if !ok {
+        let _ = std::fs::remove_file(&tmp);
+        return None;
+    }
+    std::fs::rename(&tmp, &path).ok()?;
+    std::fs::read(&path).ok()
+}
+
 /// Returns the bytes and content type of a board's uploaded background (`<board folder>/_bg.<ext>`), or None when the board has none.
 fn background_file(home: &std::path::Path, bid: &str) -> Option<(Vec<u8>, String)> {
     let db = ro(home).ok()?;
@@ -240,6 +269,13 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
 
 /// Serves GET routes (see the HTTP API section of the compatibility contract).
 async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: HeaderMap) -> Response {
+    if let Some(name) = path.strip_prefix("/backgrounds/").filter(|n| n.ends_with(".jpg") && !n.contains('/')) {
+        let (home, name) = (app.home.clone(), name.to_string());
+        return match tokio::task::spawn_blocking(move || builtin_background(&home, &name)).await {
+            Ok(Some(bytes)) => Response::builder().status(200).header("Content-Type", "image/jpeg").header("Cache-Control", "max-age=86400").body(Body::from(bytes)).expect("response"),
+            _ => err(404, "not found"),
+        };
+    }
     if let Some((name, ctype)) = static_file(path) {
         if let Some(f) = Web::get(&name) {
             return Response::builder().status(200).header("Content-Type", ctype).header("Cache-Control", "no-store").body(Body::from(f.data.into_owned())).expect("response");

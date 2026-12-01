@@ -15,7 +15,7 @@
  "bg.credit": "Photo by {by}",
  "bg.gradient": "Gradient {name}",
  "bg.photo_by": "Photo by {by}",
- "bg.sub": "Landscapes from Pexels, built in. Or upload your own.",
+ "bg.sub": "Landscapes from Pexels, downloaded the first time you use them. Or upload your own.",
  "bg.sub_plain": "Pick a gradient or upload your own image.",
  "bg.title": "Background",
  "bg.upload": "+ Upload",

@@ -21,51 +21,60 @@ export async function loadBuiltins() {
 }
 
 /**
- * Returns the CSS `background-image` value of a board background: a built-in photo, the board's uploaded image, a gradient, or (with none set) a built-in photo picked from the board id, or a gradient when the built-ins are not loaded.
+ * Returns the gradient a board shows when it has no image: its chosen gradient, else one picked from the board id.
  * @param {{kind: string, id: string}|undefined} bg
  * @param {string} board
- * @param {number} [width] 600 asks for the small built-in variant used by tiles
  * @returns {string}
  */
-export function backgroundCss(bg, board, width) {
-  if (bg?.kind === "builtin") return `url("/backgrounds/${bg.id}${width && width <= 600 ? "-sm" : ""}.webp")`;
-  if (bg?.kind === "upload") return `url("/api/b/${encodeURIComponent(board)}/background?v=${encodeURIComponent(bg.id)}")`;
+function gradientOf(bg, board) {
   if (bg?.kind === "gradient" && GRADIENTS[bg.id]) return GRADIENTS[bg.id];
-  const n = [...String(board)].reduce((a, c) => a + c.charCodeAt(0), 0);
-  if (builtins?.length) return backgroundCss({ kind: "builtin", id: builtins[n % builtins.length].id }, board, width);
   const keys = Object.keys(GRADIENTS);
-  return GRADIENTS[keys[n % keys.length]];
+  return GRADIENTS[keys[[...String(board)].reduce((a, c) => a + c.charCodeAt(0), 0) % keys.length]];
 }
 
 /**
- * Shows a board's background full screen: an image crossfades in over 600 ms once loaded, a gradient at once; the credit line names the photographer of a built-in photo.
+ * Returns the CSS `background-image` value of a board background: a built-in photo (downloaded and cached by the server on first use) or the board's uploaded image, each over the board's gradient so the gradient shows when the image is missing; a chosen gradient alone; or, with nothing chosen, a built-in photo picked from the board id.
+ * @param {{kind: string, id: string}|undefined} bg
+ * @param {string} board
+ * @param {number} [width] 600 asks for the small built-in variant used by tiles and the picker
+ * @returns {string}
+ */
+export function backgroundCss(bg, board, width) {
+  const under = gradientOf(bg, board);
+  if (bg?.kind === "builtin") return `url("/backgrounds/${bg.id}${width && width <= 600 ? "-sm" : ""}.jpg"), ${under}`;
+  if (bg?.kind === "upload") return `url("/api/b/${encodeURIComponent(board)}/background?v=${encodeURIComponent(bg.id)}"), ${under}`;
+  if (bg?.kind === "gradient") return under;
+  const n = [...String(board)].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return builtins?.length ? backgroundCss({ kind: "builtin", id: builtins[n % builtins.length].id }, board, width) : under;
+}
+
+/**
+ * Shows a board's background full screen, crossfading over 600 ms: an image once it has loaded (with the photographer's credit for a built-in photo), its gradient alone when the image cannot load, a gradient at once. Asking for the background already shown does nothing.
  * @param {{kind: string, id: string}|undefined} bg
  * @param {string} board
  * @returns {Promise<void>}
  */
 export async function applyBackground(bg, board) {
   const css = backgroundCss(bg, board);
-  const back = front === "wA" ? "wB" : "wA";
-  const show = () => {
-    const b = document.getElementById(back);
-    const f = document.getElementById(front);
-    if (f.style.backgroundImage === b.style.backgroundImage && f.style.opacity === "1") return;
-    b.style.backgroundImage = css;
-    b.style.opacity = "1";
-    f.style.opacity = "0";
-    front = back;
-  };
+  if (document.getElementById(front).dataset.css === css) return;
   const credit = document.getElementById("credit");
-  credit.textContent = "";
-  const photo = /\/backgrounds\/(p\d+)\.webp/.exec(css)?.[1];
-  if (photo) {
-    const info = (await loadBuiltins()).find((x) => x.id === photo);
-    if (info) credit.append(t("bg.credit", { by: info.by }), " · ", h("a", { href: info.url, target: "_blank", rel: "noopener" }, "Pexels"));
-  }
-  const url = /^url\("(.*)"\)$/.exec(css)?.[1];
-  if (!url) return show();
+  const show = (value, by) => {
+    const back = front === "wA" ? "wB" : "wA";
+    const b = document.getElementById(back);
+    b.style.backgroundImage = value;
+    b.dataset.css = css;
+    b.style.opacity = "1";
+    document.getElementById(front).style.opacity = "0";
+    front = back;
+    credit.replaceChildren(...(by ? [t("bg.credit", { by: by.by }), " · ", h("a", { href: by.url, target: "_blank", rel: "noopener" }, "Pexels")] : []));
+  };
+  const url = /^url\("([^"]*)"\)/.exec(css)?.[1];
+  if (!url) return show(css);
+  const photo = /^\/backgrounds\/(p\d+)\.jpg$/.exec(url)?.[1];
+  const info = photo ? (await loadBuiltins()).find((x) => x.id === photo) : null;
   const img = new Image();
-  img.onload = show;
+  img.onload = () => show(css, info);
+  img.onerror = () => show(css.replace(/^url\("[^"]*"\),\s*/, ""));
   img.src = url;
 }
 
@@ -95,7 +104,7 @@ export async function togglePicker(board, current, done) {
     done();
   } });
   const on = (kind, id) => current?.kind === kind && current?.id === id;
-  const photos = (await loadBuiltins()).map((b) => h("button", { "aria-label": t("bg.photo_by", { by: b.by }), class: on("builtin", b.id) ? "on" : "", style: `background-image:url("/backgrounds/${b.id}-sm.webp")`, onclick: () => pick({ kind: "builtin", id: b.id }) }));
+  const photos = (await loadBuiltins()).map((b) => h("button", { "aria-label": t("bg.photo_by", { by: b.by }), class: on("builtin", b.id) ? "on" : "", style: `background-image:${backgroundCss({ kind: "builtin", id: b.id }, board, 600)}`, onclick: () => pick({ kind: "builtin", id: b.id }) }));
   const grads = Object.entries(GRADIENTS).map(([id, css]) => h("button", { "aria-label": t("bg.gradient", { name: id }), class: on("gradient", id) ? "on" : "", style: `background-image:${css}`, onclick: () => pick({ kind: "gradient", id }) }));
   el.replaceChildren(h("h4", {}, t("bg.title")), h("p", {}, photos.length ? t("bg.sub") : t("bg.sub_plain")),
     h("div.pg", {}, photos, grads, h("button.up", { onclick: () => file.click() }, t("bg.upload")), file));

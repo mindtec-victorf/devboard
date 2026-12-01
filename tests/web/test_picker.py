@@ -53,3 +53,13 @@ def test_builtin_photos(page_at: Callable[[str], Any]) -> None:
     photos.nth(5).click()
     pg.wait_for_function("() => document.getElementById('credit').textContent.includes('Roberto_Nickson')")
     assert api(page_at.base, "/api/b/docs-site")[1]["board"]["background"] == {"kind": "builtin", "id": "p2559941"}
+
+
+def test_offline_shows_gradient(page_at: Callable[[str], Any], home: Any) -> None:
+    """When a photo cannot be downloaded, the board shows its gradient and no credit."""
+    _, tmp = home
+    for f in (tmp / "photos").glob("*.jpg"):
+        f.unlink()
+    pg = page_at("#/b/docs-site")
+    pg.wait_for_function("() => [...document.querySelectorAll('.wall')].some(w => w.style.opacity === '1' && w.style.backgroundImage.startsWith('linear-gradient'))")
+    assert pg.inner_text("#credit") == ""

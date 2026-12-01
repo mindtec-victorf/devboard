@@ -23,10 +23,17 @@ def cli(env: dict[str, str], *args: str) -> str:
 
 @pytest.fixture()
 def home() -> tuple[dict[str, str], Path]:
-    """Returns (env, tmp) for a home seeded with the demo boards: checkout (a file on card 3, which claude-main holds; a request on card 4), docs-site, and the archived poc."""
+    """Returns (env, tmp) for a home seeded with the demo boards: checkout (a file on card 3, which claude-main holds; a request on card 4), docs-site, and the archived poc; the built-in photos come from a local folder of 1×1 images (`tmp/photos`) instead of Pexels."""
     tmp = Path(tempfile.mkdtemp())
     env = {k: v for k, v in os.environ.items() if not k.startswith("DEVBOARD_")}
-    env.update(DEVBOARD_HOME=str(tmp / "home"), DEVBOARD_LANG="en", DEVBOARD_NOTIFY="0", DEVBOARD_ROLLOUTS=str(tmp / "no-rollouts"))
+    photos = tmp / "photos"
+    photos.mkdir()
+    png = __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    for c in json.loads((ROOT / "skills" / "devboard" / "web" / "backgrounds" / "credits.json").read_text(encoding="utf-8")):
+        for w in ("1920", "600"):
+            (photos / f"{c['id'][1:]}-{w}.jpg").write_bytes(png)
+    source = "file:///" + str(photos).replace("\\", "/").lstrip("/") + "/{n}-{w}.jpg"
+    env.update(DEVBOARD_HOME=str(tmp / "home"), DEVBOARD_LANG="en", DEVBOARD_NOTIFY="0", DEVBOARD_ROLLOUTS=str(tmp / "no-rollouts"), DEVBOARD_BACKGROUNDS_URL=source)
     for repo, board, title in (("acme-checkout", "checkout", "Acme Checkout · v2 launch"), ("acme-docs", "docs-site", "Docs site refresh"), ("old-poc", "poc", "Old proof of concept")):
         (tmp / repo).mkdir()
         cli(env, "init", board, "--title", title, "--repo", str(tmp / repo))
