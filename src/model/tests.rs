@@ -125,7 +125,7 @@ fn assignees() {
         assert!(normalize_assignee(v, &cwd).unwrap_err().render().contains("assignee"), "{v}");
     }
     let tmp = tempfile::tempdir().unwrap();
-    let repo = tmp.path().canonicalize().unwrap().join("repo");
+    let repo = super::paths::strip_verbatim(tmp.path().canonicalize().unwrap()).join("repo");
     std::fs::create_dir_all(repo.join("sub")).unwrap();
     assert_eq!(normalize_assignee(&format!("agent:codex@{}", repo.display()), &cwd).unwrap(), format!("agent:codex@{}", repo.display()));
     assert!(assignee_for(Some("agent"), &repo, Some("codex")));
@@ -176,6 +176,7 @@ fn safe_names() {
     assert!(long.len() <= 200 && long.ends_with(".pdf"));
 }
 
+#[cfg(unix)]
 #[test]
 fn times() {
     std::env::set_var("TZ", "America/Sao_Paulo");
