@@ -20,6 +20,7 @@ ETAG = re.compile(r"etag: [0-9a-f]{12}")
 ETAG_JSON = re.compile(r'"etag": "[0-9a-f]{12}"')
 SHA = re.compile(r"sha1 [0-9a-f]{12}")
 SRC = re.compile(r"apply:[0-9a-f]{8}")
+UNTIL_TS = re.compile(r'"until_ts": [0-9.e+]+')
 CLI = re.compile(r"(?:python3 \S*devboard\.py|bash \"[^\"]*scripts/devboard\"|devboard(?= summary))")
 
 
@@ -42,6 +43,7 @@ def normalize(text: str, tmp: Path) -> str:
     text = ETAG_JSON.sub('"etag": "<ETAG>"', text)
     text = SHA.sub("sha1 <SHA>", text)
     text = SRC.sub("apply:<SRC>", text)
+    text = UNTIL_TS.sub('"until_ts": <UTS>', text)
     return CLI.sub("<CLI>", text)
 
 

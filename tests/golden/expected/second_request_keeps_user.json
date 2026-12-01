@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 todo       — -   Login | for: user | asked the user: 1\n  updated: <TS>\n  etag: <ETAG>\n---\n# Login\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n  message #1 codex: a? [answered: ok]\n  message #2 codex: b? [OPEN]\n--- events\n  <TSM> agent create title: — → Login\n  <TSM> codex message a?\n  <TSM> codex set assignee: — → user\n  <TSM> codex message b?\n  <TSM> human reply ok\n",
+  "stderr": "",
+  "code": 0
+}

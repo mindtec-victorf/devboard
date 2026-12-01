@@ -1,0 +1,5 @@
+{
+  "stdout": "   2 todo       — -   Deploy | for: user | asked the user: 1\n  updated: <TS>\n  etag: <ETAG>\n---\n# Deploy\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n  message #1 codex: Which domain? [OPEN]\n--- events\n  <TSM> agent create assignee: — → agent:codex; title: — → Deploy\n  <TSM> codex message Which domain?\n  <TSM> codex set assignee: agent:codex → user\n",
+  "stderr": "",
+  "code": 0
+}

@@ -107,6 +107,40 @@ fn changes_from(title: Option<&str>, f: &Fields, current_tags: &[String]) -> Map
     ch
 }
 
+/// Returns the agent name of claim/release: `--as`, else `DEVBOARD_AGENT`; fails with `say who you are: --as <agent-name> or DEVBOARD_AGENT=<agent-name> (e.g. codex-1)`.
+fn agent_name(as_: Option<&str>) -> Result<String> {
+    as_.filter(|a| !a.is_empty())
+        .map(str::to_string)
+        .or_else(|| std::env::var("DEVBOARD_AGENT").ok().filter(|a| !a.is_empty()))
+        .ok_or_else(|| BoardError::Usage("say who you are: --as <agent-name> or DEVBOARD_AGENT=<agent-name> (e.g. codex-1)".into()))
+}
+
+/// Prints `warning: card <id> is claimed by <agent> until <short time>[ (<note>)]` to stderr when another agent than `by` holds the card; a missing card prints nothing. Claims coordinate and never block a write.
+fn warn_claim(b: &Board, db: &Db, cid: &str, by: &str) {
+    let Ok(view) = b.view(&db.conn, cid) else { return };
+    if let Some(Value::Object(c)) = view.get("claimed_by") {
+        let agent = c.get("agent").and_then(Value::as_str).unwrap_or("");
+        if agent != by {
+            let until = crate::model::time::short_time(c.get("until").and_then(Value::as_str).unwrap_or(""));
+            let why = c.get("note").and_then(Value::as_str).filter(|n| !n.is_empty()).map(|n| format!(" ({n})")).unwrap_or_default();
+            eprintln!("warning: card {cid} is claimed by {agent} until {until}{why}");
+        }
+    }
+}
+
+/// Returns one inbox or requests line: `<card>#<n> <time to the minute> <by>: <text>  (<title>)`.
+fn message_line(m: &Map<String, Value>) -> String {
+    let ts: String = m.get("ts").and_then(Value::as_str).unwrap_or("").chars().take(16).collect::<String>().replace('T', " ");
+    format!(
+        "{}#{} {ts} {}: {}  ({})",
+        py_str(&m["card"]),
+        py_str(&m["n"]),
+        m.get("by").map(py_str).unwrap_or_default(),
+        m.get("text").map(py_str).unwrap_or_default(),
+        m.get("title").map(py_str).unwrap_or_default()
+    )
+}
+
 /// Opens the board of a command (from `--board` or the current folder) on an open database.
 fn board_of(ctx: &Ctx, db: Option<&Db>, c: &Common) -> Result<Board> {
     pick(db, &ctx.home, c.board.as_deref(), &ctx.cwd)
@@ -134,6 +168,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Set { c, card, title, note, f } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
+            warn_claim(&b, &db, &card, &by_of(&c));
             let tags: Vec<String> = b
                 .view(&db.conn, &card)?
                 .get("tags")
@@ -150,18 +185,21 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Note { c, card, text } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
+            warn_claim(&b, &db, &card, &by_of(&c));
             let view = b.note(&mut db, &card, &text, &by_of(&c), None)?;
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Check { c, card, item, undo } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
+            warn_claim(&b, &db, &card, &by_of(&c));
             let view = b.check(&mut db, &card, item, !undo, &by_of(&c), None, None)?;
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Move { c, card, status, rank } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
+            warn_claim(&b, &db, &card, &by_of(&c));
             let view = b.move_(&mut db, &card, &status, &by_of(&c), None, None, rank)?;
             out(&format!("{}\n", line(&view)));
         }
@@ -212,6 +250,85 @@ pub fn run(cli: Cli) -> Result<()> {
                 s.push_str("nothing blocked or waiting\n");
             }
             out(&s);
+        }
+        Cmd::Claim { c, card, as_, ttl, note, force } => {
+            let mut db = ctx.rw()?;
+            let b = board_of(&ctx, Some(&db), &c)?;
+            let view = b.claim(&mut db, &card, &agent_name(as_.as_deref())?, &ttl, note.as_deref(), force, None)?;
+            out(&format!("{}\n", line(&view)));
+        }
+        Cmd::Release { c, card, as_, note } => {
+            let mut db = ctx.rw()?;
+            let b = board_of(&ctx, Some(&db), &c)?;
+            let view = b.release(&mut db, &card, &agent_name(as_.as_deref())?, note.as_deref(), None)?;
+            out(&format!("{}\n", line(&view)));
+        }
+        Cmd::Who { c } => {
+            let db = ctx.ro()?;
+            let b = board_of(&ctx, db.as_ref(), &c)?;
+            let cs = b.claims(&db.as_ref().expect("db").conn)?;
+            if c.json {
+                out(&json_out(&Value::Array(cs.into_iter().map(Value::Object).collect())));
+                return Ok(());
+            }
+            let mut s = String::new();
+            for cl in &cs {
+                let until = crate::model::time::short_time(cl.get("until").and_then(Value::as_str).unwrap_or(""));
+                let why = cl.get("note").and_then(Value::as_str).filter(|n| !n.is_empty()).map(|n| format!(" — {n}")).unwrap_or_default();
+                let id = py_str(&cl["card"]);
+                s.push_str(&format!("{}{id} {} until {until}{why}  ({})\n", " ".repeat(4usize.saturating_sub(id.chars().count())), py_str(&cl["agent"]), py_str(&cl["title"])));
+            }
+            if cs.is_empty() {
+                s.push_str("nobody has claimed a card\n");
+            }
+            out(&s);
+        }
+        Cmd::Inbox { c } => {
+            let db = ctx.ro()?;
+            let b = board_of(&ctx, db.as_ref(), &c)?;
+            let msgs = b.inbox(&db.as_ref().expect("db").conn, "agent")?;
+            if c.json {
+                out(&json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
+                return Ok(());
+            }
+            let mut s: String = msgs.iter().map(|m| message_line(m) + "\n").collect();
+            if msgs.is_empty() {
+                s.push_str("nothing waiting for the agent\n");
+            } else {
+                s.push_str(&format!("{} message(s) waiting; answer with devboard.py reply <card> <n> \"...\"\n", msgs.len()));
+            }
+            out(&s);
+        }
+        Cmd::Ask { c, card, text } => {
+            let mut db = ctx.rw()?;
+            let b = board_of(&ctx, Some(&db), &c)?;
+            let m = b.ask(&mut db, &card, &text, &by_of(&c), None)?;
+            out(&format!("{card}#{} asked the user; the card is assigned to user until they answer (devboard.py requests shows what is open)\n", py_str(&m["n"])));
+        }
+        Cmd::Requests { c, all } => {
+            if all {
+                return Err(BoardError::Usage("not implemented".into()));
+            }
+            let db = ctx.ro()?;
+            let b = board_of(&ctx, db.as_ref(), &c)?;
+            let msgs = b.inbox(&db.as_ref().expect("db").conn, "user")?;
+            if c.json {
+                out(&json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
+                return Ok(());
+            }
+            let mut s: String = msgs.iter().map(|m| message_line(m) + "\n").collect();
+            if msgs.is_empty() {
+                s.push_str("nothing waiting for the user\n");
+            } else {
+                s.push_str(&format!("{} request(s) waiting for the user\n", msgs.len()));
+            }
+            out(&s);
+        }
+        Cmd::Reply { c, card, n, text } => {
+            let mut db = ctx.rw()?;
+            let b = board_of(&ctx, Some(&db), &c)?;
+            let m = b.reply(&mut db, &card, n, &text, &by_of(&c), None)?;
+            out(&format!("{card}#{} answered\n", py_str(&m["n"])));
         }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }

@@ -168,7 +168,7 @@ impl Board {
     }
 
     /// Stores the card fields (canonical form) in the open transaction, inserting or replacing the row.
-    fn put_card(&self, ctx: &WriteCtx, card: &Map<String, Value>) -> Result<()> {
+    pub fn store_card(&self, ctx: &WriteCtx, card: &Map<String, Value>) -> Result<()> {
         let id = card.get("id").and_then(Value::as_str).unwrap_or_default();
         ctx.tx
             .execute(
@@ -218,7 +218,7 @@ impl Board {
                 card.insert(k.clone(), v.clone());
             }
             card.insert("updated".into(), json!(now()));
-            self.put_card(ctx, &card)?;
+            self.store_card(ctx, &card)?;
             let created: Map<String, Value> = data
                 .iter()
                 .filter(|(_, v)| !is_nothing(Some(v)))
@@ -227,6 +227,10 @@ impl Board {
             self.append_event(ctx, cid, &by, "create", Some(created), None, vec![], src)?;
             Ok(())
         })?;
+        if data.get("assignee").and_then(Value::as_str) == Some("user") {
+            let t = data.get("title").and_then(Value::as_str).unwrap_or("");
+            crate::notify::tell_user(&self.notice_title(), cid, t, None, &by);
+        }
         self.view(&db.conn, cid)
     }
 
@@ -271,13 +275,18 @@ impl Board {
                     card.insert(k.clone(), pair[1].clone());
                 }
                 card.insert("updated".into(), json!(now()));
-                self.put_card(ctx, &card)?;
+                self.store_card(ctx, &card)?;
             }
             let kind = if diff.is_empty() { "note" } else { "set" };
             self.append_event(ctx, cid, &by, kind, Some(diff.clone()), note.as_deref(), vec![], src)?;
             Ok(diff)
         })?;
-        Ok((self.view(&db.conn, cid)?, diff))
+        let view = self.view(&db.conn, cid)?;
+        if diff.get("assignee").and_then(|p| p.get(1)).and_then(Value::as_str) == Some("user") {
+            let t = view.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+            crate::notify::tell_user(&self.notice_title(), cid, &t, note.as_deref(), &by);
+        }
+        Ok((view, diff))
     }
 
     /// Logs a milestone on a card; fails with `note is empty` for blank text.
@@ -308,7 +317,7 @@ impl Board {
             }
             let before = derive::progress(&card, &md);
             card.insert("updated".into(), json!(now()));
-            self.put_card(ctx, &card)?;
+            self.store_card(ctx, &card)?;
             let after = derive::progress(&card, &new_md);
             let mark = if done { 'x' } else { ' ' };
             self.append_event(

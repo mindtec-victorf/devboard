@@ -4,3 +4,4 @@ pub mod home;
 pub mod read;
 pub mod schema;
 pub mod templates;
+pub mod talk;

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "conflict: card '1' is claimed by codex-1, not claude-x\n",
+  "code": 3
+}

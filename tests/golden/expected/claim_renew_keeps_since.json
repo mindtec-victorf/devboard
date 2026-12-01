@@ -1,0 +1,5 @@
+{
+  "stdout": "[\n  {\n    \"agent\": \"codex-1\",\n    \"since\": \"<TS>\",\n    \"until\": \"<TS>\",\n    \"note\": \"more\",\n    \"card\": \"1\",\n    \"title\": \"Login\"\n  }\n]\n",
+  "stderr": "",
+  "code": 0
+}

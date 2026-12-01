@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","Login"],["add","2","--title","Deploy","--for","agent:codex"],["ask","2","Which domain?","--by","codex"]],"run":["show","2","--events","0"]}

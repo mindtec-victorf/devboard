@@ -14,7 +14,7 @@ fn normalize(text: &str, tmp: &Path) -> String {
     let t = tmp.to_string_lossy();
     let escaped = serde_json::to_string(&t).unwrap();
     let mut s = text.replace(&*t, "<TMP>").replace(&escaped[1..escaped.len() - 1], "<TMP>");
-    let rules: [(&str, &str); 8] = [
+    let rules: [(&str, &str); 9] = [
         (r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z)", "<TS>"),
         (r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", "<TSM>"),
         (r"(^|[^\d:])\d{2}:\d{2}($|[^\d:])", "${1}<HM>${2}"),
@@ -22,6 +22,7 @@ fn normalize(text: &str, tmp: &Path) -> String {
         (r#""etag": "[0-9a-f]{12}""#, r#""etag": "<ETAG>""#),
         (r"sha1 [0-9a-f]{12}", "sha1 <SHA>"),
         (r"apply:[0-9a-f]{8}", "apply:<SRC>"),
+        (r#""until_ts": [0-9.e+]+"#, r#""until_ts": <UTS>"#),
         (r#"(?:python3 \S*devboard\.py|bash "[^"]*scripts/devboard"|devboard( summary))"#, "<CLI>${1}"),
     ];
     for (pat, rep) in rules {
