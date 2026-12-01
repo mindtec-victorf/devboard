@@ -1,22 +1,11 @@
 from typing import Any, Callable
 
-from conftest import api
+from conftest import api, drag
 
 
 def card(base: str, cid: str, board: str = "checkout") -> dict:
     """Returns a card view from the API."""
     return api(base, f"/api/b/{board}/cards/{cid}")[1]
-
-
-def drag(pg: Any, src: str, dst: str, dy: float | None = None) -> None:
-    """Drags `src` onto `dst` with real mouse steps (down, ten moves, up); `dy` is the drop point from the top of `dst`, its middle by default."""
-    a = pg.locator(src).bounding_box()
-    b = pg.locator(dst).bounding_box()
-    pg.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
-    pg.mouse.down()
-    x, y = b["x"] + 20, b["y"] + (b["height"] / 2 if dy is None else dy)
-    pg.mouse.move(x, y, steps=10)
-    pg.mouse.up()
 
 
 def test_board_columns_365(page_at: Callable[[str], Any]) -> None:

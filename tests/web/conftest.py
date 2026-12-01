@@ -99,3 +99,16 @@ def api(base: str, path: str, body: Any = None) -> tuple[int, Any]:
             return r.status, json.loads(r.read() or b"null")
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"null")
+
+
+def drag(pg: Any, src: str, dst: str, dy: float | None = None) -> None:
+    """Drags `src` onto `dst` with real mouse steps (down, ten moves, up) once animations have finished, scrolling `dst` into view first (the board scrolls sideways on narrow screens); `dy` is the drop point from the top of `dst`, its middle by default."""
+    pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+    pg.locator(dst).scroll_into_view_if_needed()
+    a = pg.locator(src).bounding_box()
+    b = pg.locator(dst).bounding_box()
+    pg.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    pg.mouse.down()
+    x, y = b["x"] + 20, b["y"] + (b["height"] / 2 if dy is None else dy)
+    pg.mouse.move(x, y, steps=10)
+    pg.mouse.up()
