@@ -273,6 +273,7 @@ fn folder_without_board_json_is_ignored_quietly() {
     assert_eq!((code, err.as_str()), (0, ""));
 }
 
+#[cfg(unix)]
 #[test]
 fn failed_legacy_move_does_not_block_commands() {
     use std::os::unix::fs::PermissionsExt;
