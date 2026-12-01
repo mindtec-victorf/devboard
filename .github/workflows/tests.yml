@@ -12,6 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
       - name: Unit, golden, migration, hook and server tests
         run: cargo test --all-targets
       - name: Launcher and Python shim
@@ -25,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
       - run: cargo build --release
       - name: install.ps1 from this checkout (PowerShell 7 and Windows PowerShell 5.1)
         shell: pwsh
