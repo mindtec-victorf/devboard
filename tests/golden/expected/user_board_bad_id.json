@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: card '1' not found in 'user' (ids look like <board>:<card>)\n",
+  "code": 2
+}

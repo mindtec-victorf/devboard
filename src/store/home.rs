@@ -1,19 +1,24 @@
 use crate::error::{BoardError, Result};
 use crate::model::paths::{is_within, resolve_path};
 use crate::model::py::py_repr;
+use crate::special::AnyBoard;
 use crate::store::board::Board;
 use crate::store::db::{sql_err, Db};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-/// Returns (id, kind) for every board in the database, sorted by id; an absent database has no boards.
+
+/// Returns (id, kind) for every regular board in the database and every rollout ledger, sorted by id; an absent database has no boards.
 pub fn list_boards(db: Option<&Db>) -> Result<Vec<(String, String)>> {
     let mut out = Vec::new();
     if let Some(db) = db {
         let mut st = db.conn.prepare_cached("SELECT id FROM boards").map_err(sql_err)?;
         for id in st.query_map([], |r| r.get::<_, String>(0)).map_err(sql_err)?.flatten() {
             out.push((id, "board".to_string()));
+        }
+        for (id, _) in crate::special::rollout::sources(&db.home) {
+            out.push((id, "rollout".to_string()));
         }
     }
     out.sort();
@@ -61,8 +66,8 @@ pub fn resolve(db: Option<&Db>, cwd: &Path) -> Result<Option<String>> {
     Ok(best)
 }
 
-/// Opens the board named by `board`, else the board resolved from `cwd`; fails with `no board for <cwd>; pass --board (boards: <ids>)` (or `none yet (devboard.py init)`) when nothing resolves.
-pub fn pick(db: Option<&Db>, home: &Path, board: Option<&str>, cwd: &Path) -> Result<Board> {
+/// Opens the board named by `board`, else the board resolved from `cwd`; fails with `no board for <cwd>; pass --board (boards: <ids>)` (or `none yet (devboard.py init)`) when nothing resolves, and like `special::open` for unknown ids.
+pub fn pick(db: Option<&Db>, board: Option<&str>, cwd: &Path) -> Result<AnyBoard> {
     let bid = match board.filter(|b| !b.is_empty()) {
         Some(b) => b.to_string(),
         None => match resolve(db, cwd)? {
@@ -75,16 +80,18 @@ pub fn pick(db: Option<&Db>, home: &Path, board: Option<&str>, cwd: &Path) -> Re
         },
     };
     match db {
-        Some(d) => Board::open(&d.conn, &d.home, &bid),
+        Some(d) => crate::special::open(d, &bid),
         None => {
+            if bid == crate::store::board::USER_BOARD {
+                return Err(BoardError::NotFound("no boards yet".into()));
+            }
             crate::model::ids::check_id("board", &bid)?;
-            let _ = home;
             Err(BoardError::NotFound(format!("board {} not found (devboard.py boards lists them)", py_repr(&bid))))
         }
     }
 }
 
-/// Opens any board by id: a regular board from the database; fails like `Board::open`.
-pub fn open_any(db: &Db, bid: &str) -> Result<Board> {
-    Board::open(&db.conn, &db.home, bid)
+/// Opens any board by id (regular, `user` or rollout); fails like `special::open`.
+pub fn open_any(db: &Db, bid: &str) -> Result<AnyBoard> {
+    crate::special::open(db, bid)
 }

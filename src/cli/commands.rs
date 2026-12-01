@@ -5,6 +5,7 @@ use crate::model::derive::round_half_even;
 use crate::model::py::py_repr;
 use crate::store::board::Board;
 use crate::store::db::{home, Db};
+use crate::special::{link_view, AnyBoard};
 use crate::store::home::pick;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -20,9 +21,12 @@ impl Ctx {
         Ctx { home: home(), cwd: std::env::current_dir().unwrap_or_default() }
     }
 
-    /// Opens the database read-only, or None when it does not exist yet.
+    /// Opens the database read-only; a data root without a database reads as an empty one.
     pub fn ro(&self) -> Result<Option<Db>> {
-        Db::open_ro(&self.home)
+        match Db::open_ro(&self.home)? {
+            Some(d) => Ok(Some(d)),
+            None => Ok(Some(Db::empty(&self.home)?)),
+        }
     }
 
     /// Opens the database for writing, creating it when missing.
@@ -116,8 +120,8 @@ fn agent_name(as_: Option<&str>) -> Result<String> {
 }
 
 /// Prints `warning: card <id> is claimed by <agent> until <short time>[ (<note>)]` to stderr when another agent than `by` holds the card; a missing card prints nothing. Claims coordinate and never block a write.
-fn warn_claim(b: &Board, db: &Db, cid: &str, by: &str) {
-    let Ok(view) = b.view(&db.conn, cid) else { return };
+fn warn_claim(b: &AnyBoard, db: &Db, cid: &str, by: &str) {
+    let Ok(view) = b.view(db, cid) else { return };
     if let Some(Value::Object(c)) = view.get("claimed_by") {
         let agent = c.get("agent").and_then(Value::as_str).unwrap_or("");
         if agent != by {
@@ -142,8 +146,13 @@ fn message_line(m: &Map<String, Value>) -> String {
 }
 
 /// Opens the board of a command (from `--board` or the current folder) on an open database.
-fn board_of(ctx: &Ctx, db: Option<&Db>, c: &Common) -> Result<Board> {
-    pick(db, &ctx.home, c.board.as_deref(), &ctx.cwd)
+fn board_of(ctx: &Ctx, db: Option<&Db>, c: &Common) -> Result<AnyBoard> {
+    pick(db, c.board.as_deref(), &ctx.cwd)
+}
+
+/// Returns a written card's view as the board of the command shows it: linked cards keep their `<board>:<card>` id.
+fn shown(src: &Board, linked: bool, view: Map<String, Value>) -> Map<String, Value> {
+    if linked { link_view(src, view) } else { view }
 }
 
 /// Runs one parsed command and prints its output.
@@ -162,7 +171,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 Some(p) => Some(std::fs::read_to_string(&p).map_err(|e| py_os_error(&e, &p))?),
                 None => None,
             };
-            let view = b.add(&mut db, &card, &title, changes_from(None, &f, &[]), md, &by_of(&c), None)?;
+            let view = b.writable()?.add(&mut db, &card, &title, changes_from(None, &f, &[]), md, &by_of(&c), None)?;
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Set { c, card, title, note, f } => {
@@ -170,7 +179,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
             let tags: Vec<String> = b
-                .view(&db.conn, &card)?
+                .view(&db, &card)?
                 .get("tags")
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
@@ -179,40 +188,44 @@ pub fn run(cli: Cli) -> Result<()> {
             if ch.is_empty() && note.as_deref().unwrap_or("").is_empty() {
                 return Err(BoardError::Usage("nothing to change (see devboard.py set --help)".into()));
             }
-            let (view, _) = b.set(&mut db, &card, ch, note.as_deref(), &by_of(&c), None, None)?;
-            out(&format!("{}\n", line(&view)));
+            let (tb, tc, linked) = b.target(&db, &card)?;
+            let (view, _) = tb.set(&mut db, &tc, ch, note.as_deref(), &by_of(&c), None, None)?;
+            out(&format!("{}\n", line(&shown(&tb, linked, view))));
         }
         Cmd::Note { c, card, text } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
-            let view = b.note(&mut db, &card, &text, &by_of(&c), None)?;
+            let (tb, tc, linked) = b.target(&db, &card)?;
+            let view = shown(&tb, linked, tb.note(&mut db, &tc, &text, &by_of(&c), None)?);
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Check { c, card, item, undo } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
-            let view = b.check(&mut db, &card, item, !undo, &by_of(&c), None, None)?;
+            let (tb, tc, linked) = b.target(&db, &card)?;
+            let view = shown(&tb, linked, tb.check(&mut db, &tc, item, !undo, &by_of(&c), None, None)?);
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Move { c, card, status, rank } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
-            let view = b.move_(&mut db, &card, &status, &by_of(&c), None, None, rank)?;
+            let (tb, tc, linked) = b.target(&db, &card)?;
+            let rank = if linked { None } else { rank };
+            let view = shown(&tb, linked, tb.move_(&mut db, &tc, &status, &by_of(&c), None, None, rank)?);
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Summary { c, column } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let conn = &db.as_ref().expect("board implies db").conn;
-            let mut cs = b.cards(conn)?;
+            let mut cs = b.cards(db.as_ref().expect("board implies db"))?;
             if let Some(col) = column.filter(|c| !c.is_empty()) {
                 cs.retain(|c| c.get("column").and_then(Value::as_str) == Some(col.as_str()));
             }
             if c.json {
-                out(&json_out(&json!({"board": b.meta, "cards": cs})));
+                out(&json_out(&json!({"board": b.meta(), "cards": cs})));
                 return Ok(());
             }
             out(&summary_text(&b, &cs));
@@ -220,7 +233,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Show { c, card, events } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let d = b.detail(&db.as_ref().expect("db").conn, &card, events)?;
+            let d = b.detail(db.as_ref().expect("db"), &card, events)?;
             if c.json {
                 out(&json_out(&Value::Object(d)));
                 return Ok(());
@@ -230,7 +243,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::History { c, limit } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let evs = b.history(&db.as_ref().expect("db").conn, limit)?;
+            let evs = b.history(db.as_ref().expect("db"), limit)?;
             if c.json {
                 out(&json_out(&Value::Array(evs.into_iter().map(Value::Object).collect())));
                 return Ok(());
@@ -240,7 +253,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Pending { c } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let cs = b.pending(&db.as_ref().expect("db").conn)?;
+            let cs = b.pending(db.as_ref().expect("db"))?;
             if c.json {
                 out(&json_out(&Value::Array(cs.into_iter().map(Value::Object).collect())));
                 return Ok(());
@@ -254,19 +267,21 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Claim { c, card, as_, ttl, note, force } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
-            let view = b.claim(&mut db, &card, &agent_name(as_.as_deref())?, &ttl, note.as_deref(), force, None)?;
+            let (tb, tc, linked) = b.target(&db, &card)?;
+            let view = shown(&tb, linked, tb.claim(&mut db, &tc, &agent_name(as_.as_deref())?, &ttl, note.as_deref(), force, None)?);
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Release { c, card, as_, note } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
-            let view = b.release(&mut db, &card, &agent_name(as_.as_deref())?, note.as_deref(), None)?;
+            let (tb, tc, linked) = b.target(&db, &card)?;
+            let view = shown(&tb, linked, tb.release(&mut db, &tc, &agent_name(as_.as_deref())?, note.as_deref(), None)?);
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Who { c } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let cs = b.claims(&db.as_ref().expect("db").conn)?;
+            let cs = b.claims(db.as_ref().expect("db"))?;
             if c.json {
                 out(&json_out(&Value::Array(cs.into_iter().map(Value::Object).collect())));
                 return Ok(());
@@ -286,7 +301,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Inbox { c } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let msgs = b.inbox(&db.as_ref().expect("db").conn, "agent")?;
+            let msgs = b.inbox(db.as_ref().expect("db"), "agent")?;
             if c.json {
                 out(&json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
                 return Ok(());
@@ -302,16 +317,14 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Ask { c, card, text } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
-            let m = b.ask(&mut db, &card, &text, &by_of(&c), None)?;
+            let (tb, tc, _) = b.target(&db, &card)?;
+            let m = tb.ask(&mut db, &tc, &text, &by_of(&c), None)?;
             out(&format!("{card}#{} asked the user; the card is assigned to user until they answer (devboard.py requests shows what is open)\n", py_str(&m["n"])));
         }
         Cmd::Requests { c, all } => {
-            if all {
-                return Err(BoardError::Usage("not implemented".into()));
-            }
             let db = ctx.ro()?;
-            let b = board_of(&ctx, db.as_ref(), &c)?;
-            let msgs = b.inbox(&db.as_ref().expect("db").conn, "user")?;
+            let b = if all { pick(db.as_ref(), Some("user"), &ctx.cwd)? } else { board_of(&ctx, db.as_ref(), &c)? };
+            let msgs = b.inbox(db.as_ref().expect("db"), "user")?;
             if c.json {
                 out(&json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
                 return Ok(());
@@ -327,14 +340,16 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Reply { c, card, n, text } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
-            let m = b.reply(&mut db, &card, n, &text, &by_of(&c), None)?;
+            let (tb, tc, _) = b.target(&db, &card)?;
+            let m = tb.reply(&mut db, &tc, n, &text, &by_of(&c), None)?;
             out(&format!("{card}#{} answered\n", py_str(&m["n"])));
         }
         Cmd::Attach { c, card, path, link } => {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
-            let f = b.attach(&mut db, &card, &path, link, &by_of(&c), None, &ctx.cwd)?;
+            let (tb, tc, _) = b.target(&db, &card)?;
+            let f = tb.attach(&mut db, &tc, &path, link, &by_of(&c), None, &ctx.cwd)?;
             let sha: String = f.get("sha1").and_then(Value::as_str).unwrap_or("").chars().take(12).collect();
             out(&format!("{card}: attached {} ({}, {} B, sha1 {sha})\n", py_str(&f["name"]), py_str(&f["mode"]), py_str(&f["size"])));
         }
@@ -342,13 +357,14 @@ pub fn run(cli: Cli) -> Result<()> {
             let mut db = ctx.rw()?;
             let b = board_of(&ctx, Some(&db), &c)?;
             warn_claim(&b, &db, &card, &by_of(&c));
-            b.detach(&mut db, &card, &name, &by_of(&c), None)?;
+            let (tb, tc, _) = b.target(&db, &card)?;
+            tb.detach(&mut db, &tc, &name, &by_of(&c), None)?;
             out(&format!("{card}: detached {name}\n"));
         }
         Cmd::Files { c, card } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let fs = b.files(&db.as_ref().expect("db").conn, &card)?;
+            let fs = b.files(db.as_ref().expect("db"), &card)?;
             if c.json {
                 out(&json_out(&Value::Array(fs.into_iter().map(Value::Object).collect())));
                 return Ok(());
@@ -413,7 +429,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Audit { c } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let drift = b.audit(&db.as_ref().expect("db").conn)?;
+            let drift = b.audit(db.as_ref().expect("db"))?;
             let mut s: String = drift.iter().map(|(k, v)| format!("{k}: {}\n", v.join(", "))).collect();
             s.push_str(&if drift.is_empty() { "ok: every card matches its history\n".to_string() } else { format!("{} card(s) edited outside devboard.py\n", drift.len()) });
             out(&s);
@@ -421,21 +437,43 @@ pub fn run(cli: Cli) -> Result<()> {
                 return Err(BoardError::Findings);
             }
         }
+        Cmd::LinkCard { c, refs } => {
+            let mut db = ctx.rw()?;
+            let bid = board_of(&ctx, Some(&db), &c)?.id();
+            let mut n = 0;
+            for r in &refs {
+                n = crate::special::link(&mut db, &bid, r)?;
+            }
+            out(&format!("board {bid}: {n} linked card(s); a write on one goes to its source board\n"));
+        }
+        Cmd::UnlinkCard { c, refs } => {
+            let mut db = ctx.rw()?;
+            let bid = board_of(&ctx, Some(&db), &c)?.id();
+            let mut n = 0;
+            for r in &refs {
+                n = crate::special::unlink(&mut db, &bid, r)?;
+            }
+            out(&format!("board {bid}: {n} linked card(s)\n"));
+        }
+        Cmd::LinkRollout { c: _, path } => {
+            let id = crate::special::rollout::link(&ctx.home, &path, &ctx.cwd)?;
+            out(&format!("linked as {id}\n"));
+        }
         _ => return Err(BoardError::Usage("not implemented".into())),
     }
     Ok(())
 }
 
 /// Returns the summary text: the header `<id> — <title> · <N> cards · avg <A> · <column> <n> ...` (plus ` · inbox <M> (devboard.py inbox)` when messages wait) and one line per card.
-pub fn summary_text(b: &Board, cs: &[Map<String, Value>]) -> String {
+pub fn summary_text(b: &AnyBoard, cs: &[Map<String, Value>]) -> String {
+    let meta = b.meta();
     let known: Vec<i64> = cs.iter().filter_map(|c| c.get("progress").and_then(Value::as_i64)).collect();
     let avg = if known.is_empty() {
         "—".to_string()
     } else {
         format!("{}%", round_half_even(known.iter().sum::<i64>() as f64 / known.len() as f64))
     };
-    let counts: Vec<String> = b
-        .meta
+    let counts: Vec<String> = meta
         .get("columns")
         .and_then(Value::as_object)
         .map(|cols| {
@@ -445,8 +483,8 @@ pub fn summary_text(b: &Board, cs: &[Map<String, Value>]) -> String {
         })
         .unwrap_or_default();
     let waiting: i64 = cs.iter().filter_map(|c| c.get("messages_open").and_then(Value::as_i64)).sum();
-    let title = b.meta.get("title").map(py_str).unwrap_or_default();
-    let mut s = format!("{} — {title} · {} cards · avg {avg} · {}", b.id, cs.len(), counts.join(" · "));
+    let title = meta.get("title").map(py_str).unwrap_or_default();
+    let mut s = format!("{} — {title} · {} cards · avg {avg} · {}", b.id(), cs.len(), counts.join(" · "));
     if waiting > 0 {
         s.push_str(&format!(" · inbox {waiting} (devboard.py inbox)"));
     }

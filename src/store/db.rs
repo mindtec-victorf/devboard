@@ -53,6 +53,13 @@ impl Db {
         Ok(Db { conn, home: home.to_path_buf() })
     }
 
+    /// Returns an empty in-memory database for `home`, used to read a data root that has no database yet (rollout ledgers and an empty board list still work).
+    pub fn empty(home: &Path) -> Result<Db> {
+        let conn = Connection::open_in_memory().map_err(sql_err)?;
+        conn.execute_batch(schema::SQL).map_err(sql_err)?;
+        Ok(Db { conn, home: home.to_path_buf() })
+    }
+
     /// Opens the database of `home` read-only; returns None when the database file does not exist yet.
     pub fn open_ro(home: &Path) -> Result<Option<Db>> {
         let path = db_path(home);

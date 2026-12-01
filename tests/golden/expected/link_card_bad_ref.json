@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: link 'nope' must look like <board>/<card>\n",
+  "code": 2
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "p:2#1 <TSM> codex: Which domain?  (Deploy)\nsrc:a1#1 <TSM> claude-x: Budget?  (Alpha)\n2 request(s) waiting for the user\n",
+  "stderr": "",
+  "code": 0
+}

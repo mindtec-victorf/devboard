@@ -64,3 +64,16 @@ pub fn truthy(v: Option<&Value>) -> bool {
         Some(Value::Object(o)) => !o.is_empty(),
     }
 }
+
+/// Returns Python's `repr()` of a JSON value: strings quoted like `py_repr`, `True`/`False`/`None`, integers as digits, floats like Python, lists as `[a, b]` and objects as `{'k': v}`.
+pub fn py_value_repr(v: &Value) -> String {
+    match v {
+        Value::String(s) => py_repr(s),
+        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
+        Value::Null => "None".into(),
+        Value::Number(n) if n.is_f64() => crate::model::pyjson::py_float(n.as_f64().unwrap_or(0.0)),
+        Value::Number(n) => n.to_string(),
+        Value::Array(a) => format!("[{}]", a.iter().map(py_value_repr).collect::<Vec<_>>().join(", ")),
+        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, v)| format!("{}: {}", py_repr(k), py_value_repr(v))).collect::<Vec<_>>().join(", ")),
+    }
+}

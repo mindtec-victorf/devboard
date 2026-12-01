@@ -55,7 +55,7 @@ pub fn overview(db: Option<&Db>) -> Result<Vec<Map<String, Value>>> {
         row.insert("kind".into(), json!(kind));
         row.insert("archived".into(), json!(hidden.contains(&bid)));
         let loaded = crate::store::home::open_any(d, &bid).and_then(|b| {
-            let cs = b.cards(&d.conn)?;
+            let cs = b.cards(d)?;
             Ok((b, cs))
         });
         let (b, cs) = match loaded {
@@ -73,6 +73,7 @@ pub fn overview(db: Option<&Db>) -> Result<Vec<Map<String, Value>>> {
             }
         };
         let meta = b.meta();
+        let meta = &meta;
         let cols: Vec<String> = meta.get("columns").and_then(Value::as_object).map(|c| c.keys().cloned().collect()).unwrap_or_default();
         let repos: Vec<String> = meta.get("repos").and_then(Value::as_array).map(|a| a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect()).unwrap_or_default();
         let col_of = |c: &Map<String, Value>| c.get("column").and_then(Value::as_str).unwrap_or("").to_string();

@@ -110,38 +110,45 @@ fn run_case(case: &Value) -> (String, String, i32) {
     (normalize(&out, &tmp), normalize(&err, &tmp), code)
 }
 
+/// Runs one case against its expected file and returns a failure report, or None when it matches; cases with "match": "contains" compare the exit code and the listed stdout substrings only.
+fn check_case(root: &Path, path: &Path) -> Option<String> {
+    let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+    let exp_text = std::fs::read_to_string(root.join("expected").join(format!("{name}.json"))).ok()?;
+    let case: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let exp: Value = serde_json::from_str(&exp_text).unwrap();
+    let (out, err, code) = run_case(&case);
+    let want_code = exp["code"].as_i64().unwrap() as i32;
+    let ok = if case.get("match").and_then(Value::as_str) == Some("contains") {
+        code == want_code && case["contains"].as_array().unwrap().iter().all(|c| out.contains(c.as_str().unwrap()))
+    } else {
+        code == want_code && out == exp["stdout"].as_str().unwrap() && err == exp["stderr"].as_str().unwrap()
+    };
+    (!ok).then(|| {
+        format!(
+            "--- {name}\nexpected code {want_code}, got {code}\nexpected stdout:\n{}\ngot stdout:\n{out}\nexpected stderr:\n{}\ngot stderr:\n{err}",
+            exp["stdout"].as_str().unwrap(),
+            exp["stderr"].as_str().unwrap()
+        )
+    })
+}
+
 /// Replays every case in tests/golden/cases that has a recorded or hand-written expected file and asserts that the Rust binary matches it; cases with "match": "contains" compare the exit code and the listed stdout substrings only.
 #[test]
 fn golden_cases_match_v07() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
-    let mut failures = Vec::new();
     let mut names: Vec<_> = std::fs::read_dir(root.join("cases")).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
-    for path in names {
-        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let only = std::env::var("GOLDEN").ok();
-        if only.as_deref().is_some_and(|o| !name.contains(o)) {
-            continue;
-        }
-        let exp_path = root.join("expected").join(format!("{name}.json"));
-        let Ok(exp_text) = std::fs::read_to_string(&exp_path) else { continue };
-        let case: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let exp: Value = serde_json::from_str(&exp_text).unwrap();
-        let (out, err, code) = run_case(&case);
-        let want_code = exp["code"].as_i64().unwrap() as i32;
-        let ok = if case.get("match").and_then(Value::as_str) == Some("contains") {
-            code == want_code
-                && case["contains"].as_array().unwrap().iter().all(|c| out.contains(c.as_str().unwrap()))
-        } else {
-            code == want_code && out == exp["stdout"].as_str().unwrap() && err == exp["stderr"].as_str().unwrap()
-        };
-        if !ok {
-            failures.push(format!(
-                "--- {name}\nexpected code {want_code}, got {code}\nexpected stdout:\n{}\ngot stdout:\n{out}\nexpected stderr:\n{}\ngot stderr:\n{err}",
-                exp["stdout"].as_str().unwrap(),
-                exp["stderr"].as_str().unwrap()
-            ));
-        }
-    }
+    let only = std::env::var("GOLDEN").ok();
+    names.retain(|p| {
+        let name = p.file_stem().unwrap().to_string_lossy().into_owned();
+        only.as_deref().is_none_or(|o| name.contains(o)) && root.join("expected").join(format!("{name}.json")).exists()
+    });
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
+    let chunks: Vec<Vec<std::path::PathBuf>> = (0..workers).map(|w| names.iter().skip(w).step_by(workers).cloned().collect()).collect();
+    let mut failures: Vec<String> = std::thread::scope(|sc| {
+        let handles: Vec<_> = chunks.iter().map(|chunk| sc.spawn(|| chunk.iter().filter_map(|path| check_case(&root, path)).collect::<Vec<_>>())).collect();
+        handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    failures.sort();
     assert!(failures.is_empty(), "{} golden case(s) differ:\n{}", failures.len(), failures.join("\n"));
 }

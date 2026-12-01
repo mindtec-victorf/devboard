@@ -11,7 +11,7 @@ pub fn out(text: &str) {
     let _ = o.flush();
 }
 
-/// Returns a value as Python's `str()` prints it: strings as is, `True`/`False`, integers as digits, floats like Python (`2.0`), null as `None`, and lists/objects as compact JSON.
+/// Returns a value as Python's `str()` prints it: strings as is, `True`/`False`, integers as digits, floats like Python (`2.0`), null as `None`, and lists/objects in Python's repr form.
 pub fn py_str(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -19,7 +19,7 @@ pub fn py_str(v: &Value) -> String {
         Value::Null => "None".into(),
         Value::Number(n) if n.is_f64() => py_float(n.as_f64().unwrap_or(0.0)),
         Value::Number(n) => n.to_string(),
-        other => dumps(other, None, false),
+        other => crate::model::py::py_value_repr(other),
     }
 }
 

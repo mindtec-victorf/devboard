@@ -1,0 +1,5 @@
+{
+  "stdout": "  a1 final    95% -   Alpha | next: ship it\n  updated: <TS>\n  etag: <ETAG>\n---\n# Alpha\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n--- events\n  <TSM> agent create progress: — → 95; title: — → Alpha\n  <TSM> agent note from delivery\n  <TSM> agent set next: — → ship it\n",
+  "stderr": "",
+  "code": 0
+}

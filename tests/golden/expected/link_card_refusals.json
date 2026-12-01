@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: cannot link 'p:1': link a card of another regular board\n",
+  "code": 2
+}
