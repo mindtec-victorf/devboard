@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","A","--progress","50"],["add","2","--title","B","--progress","75"],["add","3","--title","C"]],"run":["summary","--column","doing"]}

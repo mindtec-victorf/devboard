@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 todo       — -   Um\n  updated: <TS>\n  etag: <ETAG>\n---\n# Um\n\n## Objetivo\n\n## Contexto\n\n## Checklist\n\nAdicione itens `- [ ]` aqui. A partir do primeiro, o progresso do card vem desta lista.\n\n## Decisões\n--- events\n  <TSM> agent create title: — → Um\n",
+  "stderr": "",
+  "code": 0
+}

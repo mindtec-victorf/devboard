@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 blocked    — -   A | blocked: b\n   2 blocked    — -   B\n   3 blocked    — -   C | waiting: w\n",
+  "stderr": "",
+  "code": 0
+}

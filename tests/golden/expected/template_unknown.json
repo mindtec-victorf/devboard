@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: unknown template 'nope'; available: etapas, stages\n",
+  "code": 2
+}

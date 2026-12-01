@@ -1,0 +1,5 @@
+{
+  "stdout": "<TSM> #1 agent set status: doing → —\n<TSM> #1 agent set status: — → doing\n<TSM> #1 agent create progress: — → 100; title: — → A\n",
+  "stderr": "",
+  "code": 0
+}

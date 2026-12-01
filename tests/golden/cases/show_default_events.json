@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","A","--situation","s","--estimate","3h","--due","2026-12-24","--tag","x","--tag","y"],["note","1","n1"],["note","1","n2"],["note","1","n3"],["note","1","n4"],["note","1","n5"],["note","1","n6"]],"run":["show","1"]}

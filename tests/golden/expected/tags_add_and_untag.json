@@ -1,0 +1,5 @@
+{
+  "stdout": "   1 todo       — -   A\n  tags: b, c\n  updated: <TS>\n  etag: <ETAG>\n---\n# A\n\n## Goal\n\n## Context\n\n## Checklist\n\nAdd `- [ ]` items here. Once there is one, the card's progress comes from this list.\n\n## Decisions\n--- events\n  <TSM> agent create tags: — → a, b; title: — → A\n  <TSM> agent set tags: a, b → b, c\n",
+  "stderr": "",
+  "code": 0
+}

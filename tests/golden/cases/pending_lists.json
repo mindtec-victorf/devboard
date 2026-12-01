@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","A","--block","b"],["add","2","--title","B"],["add","3","--title","C","--wait","w"],["move","2","blocked"]],"run":["pending"]}

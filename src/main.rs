@@ -1,18 +1,14 @@
+use devboard::cli::{args, commands};
+use std::io::Write;
 
-use clap::Parser;
-
-const ABOUT: &str = "devboard.py — local project board (cards + checklist + history) for agents and humans.
-
-Data: $DEVBOARD_HOME/<board>/ (default ~/.devboard). Never inside a repo.
-The board is found from --board, or from the current folder (board.json \"repos\").
-Exit codes: 0 ok · 1 findings (validate/audit) · 2 usage error · 3 conflict.
-Run `devboard.py <command> --help` for the flags of each command.";
-
-#[derive(Parser)]
-#[command(name = "devboard.py", about = ABOUT, disable_version_flag = true)]
-struct Cli {}
-
-/// Parses the command line (printing help and exiting 0 for `--help`, exiting 2 on a usage error) and runs the command; a `BoardError` is printed to stderr and becomes the exit code.
+/// Parses the command line (help exits 0, usage errors exit 2) and runs the command; an error is printed to stderr as `error: …` or `conflict: …` and becomes the exit code (1 findings, 2 errors, 3 conflicts).
 fn main() {
-    let _cli = Cli::parse();
+    let cli = args::parse();
+    if let Err(e) = commands::run(cli) {
+        let msg = e.render();
+        if !msg.is_empty() {
+            let _ = writeln!(std::io::stderr(), "{msg}");
+        }
+        std::process::exit(e.exit_code());
+    }
 }

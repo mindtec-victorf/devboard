@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "error: card '9' not found in board 'p'\n",
+  "code": 2
+}

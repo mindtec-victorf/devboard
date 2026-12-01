@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "stderr": "usage: devboard.py [-h]\n                   {boards,archive,unarchive,init,add,set,note,check,summary,show,history,pending,validate,audit,apply,claim,release,who,move,inbox,ask,requests,reply,attach,detach,files,link-card,unlink-card,link-rollout,serve,hook,hint,setup-agent}\n                   ...\ndevboard.py: error: argument cmd: invalid choice: 'p' (choose from 'boards', 'archive', 'unarchive', 'init', 'add', 'set', 'note', 'check', 'summary', 'show', 'history', 'pending', 'validate', 'audit', 'apply', 'claim', 'release', 'who', 'move', 'inbox', 'ask', 'requests', 'reply', 'attach', 'detach', 'files', 'link-card', 'unlink-card', 'link-rollout', 'serve', 'hook', 'hint', 'setup-agent')\n",
+  "code": 2
+}

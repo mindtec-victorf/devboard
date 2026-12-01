@@ -29,7 +29,7 @@ pub fn canonical(card: &Map<String, Value>) -> String {
             }
         }
     }
-    let mut s = serde_json::to_string_pretty(&Value::Object(out)).expect("json");
+    let mut s = crate::model::pyjson::dumps(&Value::Object(out), Some(2), false);
     s.push('\n');
     s
 }

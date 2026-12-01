@@ -1,0 +1,1 @@
+{"setup":[["init","p","--title","Project","--repo","{repo}"],["add","1","--title","A","--md-file","{tmp}/c.md"],["check","1","2"],["check","1","2","--undo"],["check","1","1"]],"files":{"c.md":"# A\n- [ ] one\n- [ ] two\n- [ ] three\n"},"run":["show","1","--events","0"]}
