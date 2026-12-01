@@ -7,19 +7,19 @@ use crate::store::read::messages_of;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-/// Returns the command people and agents should type to run devboard: `bash <launcher>` when started through the plugin launcher (DEVBOARD_LAUNCHER, quoted when it has spaces), else `devboard` when a `devboard` command is on the PATH, else this program's own path.
+/// Returns the command people and agents should type to run devboard: `bash <launcher>` when started through the plugin launcher (DEVBOARD_LAUNCHER, quoted when it has spaces), else `devboard` when this program is a `devboard` binary sitting in a PATH folder, else this program's own path. No file is looked up, so slow PATH folders (network or Windows drives) cost nothing.
 pub fn cli_invocation() -> String {
     let quote = |p: &str| if p.chars().any(char::is_whitespace) { format!("\"{p}\"") } else { p.to_string() };
     if let Some(l) = std::env::var("DEVBOARD_LAUNCHER").ok().filter(|l| !l.is_empty()) {
         return format!("bash {}", quote(&l));
     }
-    if let Some(path) = std::env::var_os("PATH") {
-        if std::env::split_paths(&path).any(|d| d.join("devboard").is_file() || d.join("devboard.cmd").is_file()) {
-            return "devboard".into();
-        }
+    let exe = std::env::current_exe().unwrap_or_default();
+    let named = exe.file_stem().is_some_and(|n| n == "devboard");
+    let in_path = exe.parent().is_some_and(|dir| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d == dir)));
+    if named && in_path {
+        return "devboard".into();
     }
-    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "devboard".into());
-    quote(&exe)
+    quote(&exe.to_string_lossy())
 }
 
 /// Opens the data for the hook and hint without writing anything: the database read-only with a 150 ms busy timeout, or, for a data root that only devboard 0.x wrote, an in-memory copy of its files.
@@ -61,9 +61,14 @@ pub fn hint_line(bid: &str, cs: &[Map<String, Value>], cwd: &Path) -> String {
     s
 }
 
-/// Returns {key: line} of what an agent working in `cwd` should hear about, in card order: cards assigned to it (`a:<card>:<assignee>`), open messages from people (`m:<card>:<n>`) and the person's answers to agents' requests (`r:<card>:<n>`); keys are stable so each fact is told once.
+/// Returns {key: line} of what an agent working in `cwd` should hear about, in card order (only cards whose projections show an open message to the agent or an answered request have their history read): cards assigned to it (`a:<card>:<assignee>`), open messages from people (`m:<card>:<n>`) and the person's answers to agents' requests (`r:<card>:<n>`); keys are stable so each fact is told once.
 fn news(db: &Db, b: &Board, cs: &[Map<String, Value>], cwd: &Path) -> crate::error::Result<Vec<(String, String)>> {
     let agent = std::env::var("DEVBOARD_AGENT").ok().filter(|a| !a.is_empty());
+    let mut st = db
+        .conn
+        .prepare("SELECT DISTINCT card FROM messages WHERE board = ?1 AND ((to_ = 'agent' AND open = 1) OR (to_ = 'user' AND open = 0))")
+        .map_err(crate::store::db::sql_err)?;
+    let talk: std::collections::HashSet<String> = st.query_map([&b.id], |r| r.get(0)).map_err(crate::store::db::sql_err)?.flatten().collect();
     let mut out = Vec::new();
     for c in cs {
         let id = c.get("id").and_then(Value::as_str).unwrap_or("");
@@ -72,6 +77,9 @@ fn news(db: &Db, b: &Board, cs: &[Map<String, Value>], cwd: &Path) -> crate::err
         if c.get("column").and_then(Value::as_str) != Some("done") && assignee_for(assignee, cwd, agent.as_deref()) {
             let a = assignee.unwrap_or("");
             out.push((format!("a:{id}:{a}"), format!("card {id} is assigned to {a}: {title}")));
+        }
+        if !talk.contains(id) {
+            continue;
         }
         for m in messages_of(&b.events(&db.conn, id)?) {
             let n = m.get("n").and_then(Value::as_i64).unwrap_or(0);
@@ -110,7 +118,7 @@ pub fn hint(home: &Path, cwd: &Path) -> crate::error::Result<Option<String>> {
     let Some(db) = open_quiet(home)? else { return Ok(None) };
     let Some(bid) = resolve(Some(&db), cwd)? else { return Ok(None) };
     let b = Board::open(&db.conn, &db.home, &bid)?;
-    Ok(Some(hint_line(&bid, &b.cards(&db.conn)?, cwd)))
+    Ok(Some(hint_line(&bid, &b.cards_with(&db.conn, false)?, cwd)))
 }
 
 /// Handles one Claude Code hook call from its JSON payload and returns the line to print, or None to print nothing. SessionStart (and any event other than UserPromptSubmit) answers with the hint line and resets the session's seen-file to everything true now; UserPromptSubmit answers only with news not yet seen (`New on board <id> since your last turn:` and one `- <line>` each) and records them; no board, no session id on a prompt, or nothing new prints nothing. The output is `{"hookSpecificOutput": {"hookEventName": <event>, "additionalContext": "<devboard>\n<text>\n</devboard>"}}` with non-ASCII escaped. Linked cards are not considered.
@@ -121,7 +129,7 @@ pub fn hook(home: &Path, stdin: &str, process_cwd: &Path) -> crate::error::Resul
     let Some(db) = open_quiet(home)? else { return Ok(None) };
     let Some(bid) = resolve(Some(&db), &cwd)? else { return Ok(None) };
     let b = Board::open(&db.conn, &db.home, &bid)?;
-    let cs = b.cards(&db.conn)?;
+    let cs = b.cards_with(&db.conn, false)?;
     let seen_path = seen_file(home, payload.get("session_id").and_then(Value::as_str).unwrap_or(""));
     let news = news(&db, &b, &cs, &cwd)?;
     let text = if event == "UserPromptSubmit" {

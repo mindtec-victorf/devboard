@@ -76,3 +76,18 @@ fn audit_detects_drift() {
     let (out, _, code) = dev(&home, &repo, &["audit"], &[]);
     assert_eq!((out.as_str(), code), ("1: next\n1 card(s) edited outside devboard.py\n", 1));
 }
+
+#[test]
+fn external_md_edit_same_size_is_seen() {
+    let t = tempfile::tempdir().unwrap();
+    let (home, repo) = (t.path().join("home"), t.path().to_path_buf());
+    let md = t.path().join("c.md");
+    std::fs::write(&md, "- [ ] a\n").unwrap();
+    dev(&home, &repo, &["init", "p", "--title", "P", "--repo", "."], &[]);
+    dev(&home, &repo, &["add", "1", "--title", "A", "--md-file", &md.to_string_lossy()], &[]);
+    assert!(dev(&home, &repo, &["summary"], &[]).0.contains("   0%"));
+    std::fs::write(home.join("p/cards/1.md"), "- [x] a\n").unwrap();
+    let out = dev(&home, &repo, &["summary"], &[]).0;
+    assert!(out.contains(" 100%"), "{out}");
+    assert!(dev(&home, &repo, &["show", "1"], &[]).0.contains("- [x] a"));
+}

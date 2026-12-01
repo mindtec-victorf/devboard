@@ -1,4 +1,4 @@
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 pub const SQL: &str = "
 CREATE TABLE IF NOT EXISTS boards (
@@ -51,6 +51,14 @@ CREATE TABLE IF NOT EXISTS files (
 CREATE TABLE IF NOT EXISTS archive_log (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     line TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS md_cache (
+    board TEXT NOT NULL,
+    card TEXT NOT NULL,
+    mtime_ns INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    text BLOB NOT NULL,
+    PRIMARY KEY (board, card)
 );
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,

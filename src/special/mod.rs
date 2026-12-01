@@ -187,6 +187,14 @@ impl AnyBoard {
         })
     }
 
+    /// Returns every card view like `cards`, skipping the etag of own cards when `with_etag` is false (text output never shows it).
+    pub fn cards_with(&self, db: &Db, with_etag: bool) -> Result<Vec<Map<String, Value>>> {
+        match self {
+            AnyBoard::Board(b) if !with_etag && links(b).is_empty() => b.cards_with(&db.conn, false),
+            _ => self.cards(db),
+        }
+    }
+
     /// Returns every card view: own cards then linked cards (a gone source shows as a blocked placeholder) for a regular board; the person's cards for `user`; the units for a rollout.
     pub fn cards(&self, db: &Db) -> Result<Vec<Map<String, Value>>> {
         match self {

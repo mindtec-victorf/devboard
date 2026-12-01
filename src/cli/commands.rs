@@ -236,7 +236,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Summary { c, column } => {
             let db = ctx.ro()?;
             let b = board_of(&ctx, db.as_ref(), &c)?;
-            let mut cs = b.cards(db.as_ref().expect("board implies db"))?;
+            let mut cs = b.cards_with(db.as_ref().expect("board implies db"), c.json)?;
             if let Some(col) = column.filter(|c| !c.is_empty()) {
                 cs.retain(|c| c.get("column").and_then(Value::as_str) == Some(col.as_str()));
             }

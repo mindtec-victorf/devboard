@@ -165,6 +165,14 @@ pub fn import_into(conn: &Connection, home: &Path) -> Result<ImportReport> {
                     let text = std::fs::read_to_string(&json_path)?;
                     let updated = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("updated").and_then(Value::as_str).map(str::to_string));
                     conn.execute("INSERT OR REPLACE INTO cards (board, id, json, updated) VALUES (?1, ?2, ?3, ?4)", params![bid, cid, text, updated]).map_err(sql_err)?;
+                    let md_path = dir.join("cards").join(format!("{cid}.md"));
+                    if let (Some((mtime, size)), Ok(md)) = (crate::store::board::file_stamp(&md_path), std::fs::read(&md_path)) {
+                        conn.execute(
+                            "INSERT OR REPLACE INTO md_cache (board, card, mtime_ns, size, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+                            params![bid, cid, mtime, size, md],
+                        )
+                        .map_err(sql_err)?;
+                    }
                     if row.is_none() {
                         rep.cards += 1;
                     }

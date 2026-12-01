@@ -101,6 +101,35 @@ impl Board {
         &self.meta
     }
 
+    /// Writes a card's text file atomically inside the transaction (restored if it fails) and records it in the text cache.
+    pub fn write_card_md(&self, ctx: &mut WriteCtx, cid: &str, text: &str) -> Result<()> {
+        let path = self.md_path(cid);
+        ctx.write_md(&path, text)?;
+        if let Some((mtime, size)) = file_stamp(&path) {
+            ctx.tx
+                .execute(
+                    "INSERT OR REPLACE INTO md_cache (board, card, mtime_ns, size, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![self.id, cid, mtime, size, text.as_bytes()],
+                )
+                .map_err(sql_err)?;
+        }
+        Ok(())
+    }
+
+    /// Returns a card's text bytes: the cached copy when the file's size and nanosecond modification time still match it, else the file itself (also when its time has whole seconds only), empty when missing.
+    pub fn read_md(&self, conn: &Connection, cid: &str) -> Vec<u8> {
+        let path = self.md_path(cid);
+        let Some((mtime, size)) = file_stamp(&path) else { return std::fs::read(&path).unwrap_or_default() };
+        let cached: Option<Vec<u8>> = conn
+            .query_row(
+                "SELECT text FROM md_cache WHERE board = ?1 AND card = ?2 AND mtime_ns = ?3 AND size = ?4",
+                params![self.id, cid, mtime, size],
+                |r| r.get(0),
+            )
+            .ok();
+        cached.unwrap_or_else(|| std::fs::read(&path).unwrap_or_default())
+    }
+
     /// Returns the path of a card's text file: `<home>/<board>/cards/<card>.md`.
     pub fn md_path(&self, cid: &str) -> PathBuf {
         self.dir.join("cards").join(format!("{cid}.md"))
@@ -121,7 +150,7 @@ impl Board {
         let Some(json) = json else {
             return Err(BoardError::NotFound(format!("card {} not found in board {}", py_repr(cid), py_repr(&self.id))));
         };
-        let md = std::fs::read(self.md_path(cid)).unwrap_or_default();
+        let md = self.read_md(conn, cid);
         let etag = etag_of(json.as_bytes(), &md);
         let card: Value = serde_json::from_str(&json).map_err(|e| BoardError::Io(format!("ValueError: {e}")))?;
         Ok((card.as_object().cloned().unwrap_or_default(), String::from_utf8_lossy(&md).into_owned(), etag))
@@ -205,7 +234,6 @@ impl Board {
             return Err(BoardError::Usage("progress comes from the checklist; use check".into()));
         }
         check_id("card", cid)?;
-        let path = self.md_path(cid);
         db.write(|ctx| {
             let exists: bool = ctx
                 .tx
@@ -216,7 +244,7 @@ impl Board {
             if exists {
                 return Err(BoardError::Usage(format!("card {} already exists", py_repr(cid))));
             }
-            ctx.write_md(&path, &text)?;
+            self.write_card_md(ctx, cid, &text)?;
             let mut card = Map::new();
             card.insert("id".into(), json!(cid));
             for (k, v) in &data {
@@ -312,7 +340,6 @@ impl Board {
     /// Ticks (or unticks) checklist item `n` (1-based) in the card text; writes nothing when the item already has that state; otherwise updates the text and `updated` and logs a `check` event with note `[x] <item>` or `[ ] <item>`, item, done and progress [before, after].
     pub fn check(&self, db: &mut Db, cid: &str, n: i64, done: bool, by: &str, etag: Option<&str>, src: Option<&str>) -> Result<Map<String, Value>> {
         let by = check_by(by)?;
-        let path = self.md_path(cid);
         db.write(|ctx| {
             self.guard(&ctx.tx, cid, etag)?;
             let (mut card, md, _) = self.read_card(&ctx.tx, cid)?;
@@ -335,7 +362,7 @@ impl Board {
                 vec![("item", json!(n)), ("done", json!(done)), ("progress", json!([before, after]))],
                 src,
             )?;
-            ctx.write_md(&path, &new_md)?;
+            self.write_card_md(ctx, cid, &new_md)?;
             Ok(())
         })?;
         self.view(&db.conn, cid)
@@ -465,4 +492,14 @@ pub fn project(conn: &Connection, board: &str, cid: &str, ev: &Map<String, Value
         _ => {}
     }
     Ok(())
+}
+
+/// Returns (modification time in nanoseconds, size) of a file usable as a cache key, or None when the file is missing or its filesystem keeps whole-second times only (a change within the same second could not be told apart).
+pub fn file_stamp(path: &Path) -> Option<(i64, i64)> {
+    let m = std::fs::metadata(path).ok()?;
+    let ns = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() as i64;
+    if ns % 1_000_000_000 == 0 {
+        return None;
+    }
+    Some((ns, m.len() as i64))
 }

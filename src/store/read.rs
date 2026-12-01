@@ -10,15 +10,12 @@ use std::collections::HashMap;
 
 /// Sorts card ids like devboard 0.7: numeric ids by value first, then the others alphabetically.
 pub fn sort_ids(ids: &mut [String]) {
-    ids.sort_by(|a, b| {
-        let key = |s: &str| -> (u8, u128, String) {
-            if !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) {
-                (0, s.parse().unwrap_or(u128::MAX), String::new())
-            } else {
-                (1, 0, s.to_string())
-            }
-        };
-        key(a).cmp(&key(b))
+    ids.sort_by_cached_key(|s| {
+        if !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) {
+            (0u8, s.parse::<u128>().unwrap_or(u128::MAX), String::new())
+        } else {
+            (1u8, 0, s.clone())
+        }
     });
 }
 
@@ -184,16 +181,18 @@ impl Board {
     /// Builds a card view: the stored fields followed by progress (derived), progress_source, checklist ([total, done] or null), column, etag, messages_open, requests_open, files_count and claimed_by.
     pub fn build_view(&self, card: Map<String, Value>, md: &str, etag: String, p: &Projections) -> Map<String, Value> {
         let cid = card.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        let prog = derive::progress(&card, md);
         let items = derive::checklist(md);
+        let done = items.iter().filter(|i| i.1).count();
+        let prog = if items.is_empty() {
+            card.get("progress").and_then(Value::as_i64)
+        } else {
+            Some(derive::round_half_even(done as f64 * 100.0 / items.len() as f64))
+        };
         let column = derive::column(&card, prog);
         let mut v = card;
         v.insert("progress".into(), json!(prog));
-        v.insert("progress_source".into(), json!(derive::progress_source(md)));
-        v.insert(
-            "checklist".into(),
-            if items.is_empty() { Value::Null } else { json!([items.len(), items.iter().filter(|i| i.1).count()]) },
-        );
+        v.insert("progress_source".into(), json!(if items.is_empty() { "manual" } else { "checklist" }));
+        v.insert("checklist".into(), if items.is_empty() { Value::Null } else { json!([items.len(), done]) });
         v.insert("column".into(), json!(column));
         v.insert("etag".into(), json!(etag));
         v.insert("messages_open".into(), json!(p.messages_open.get(&cid).copied().unwrap_or(0)));
@@ -210,8 +209,13 @@ impl Board {
         Ok(self.build_view(card, &md, etag, &p))
     }
 
-    /// Returns the views of every card in display order, reading each card row once and the projections once.
+    /// Returns the views of every card in display order, reading each card row once, the projections once, and each card text from the cache when its file has not changed (see `file_stamp`).
     pub fn cards(&self, conn: &Connection) -> Result<Vec<Map<String, Value>>> {
+        self.cards_with(conn, true)
+    }
+
+    /// Returns the card views like `cards`, with an empty etag when `with_etag` is false (for text output, which never shows it).
+    pub fn cards_with(&self, conn: &Connection, with_etag: bool) -> Result<Vec<Map<String, Value>>> {
         let p = self.projections(conn)?;
         let mut st = conn.prepare_cached("SELECT id, json FROM cards WHERE board = ?1").map_err(sql_err)?;
         let rows: Vec<(String, String)> =
@@ -219,12 +223,26 @@ impl Board {
         let mut by_id: HashMap<String, String> = rows.into_iter().collect();
         let mut ids: Vec<String> = by_id.keys().cloned().collect();
         sort_ids(&mut ids);
+        let mut cache: HashMap<String, (i64, i64, Vec<u8>)> = HashMap::new();
+        if let Ok(mut st) = conn.prepare_cached("SELECT card, mtime_ns, size, text FROM md_cache WHERE board = ?1") {
+            if let Ok(rows) = st.query_map([&self.id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?)))) {
+                cache.extend(rows.flatten());
+            }
+        }
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             let json = by_id.remove(&id).unwrap_or_default();
-            let md = std::fs::read(self.md_path(&id)).unwrap_or_default();
-            let etag = etag_of(json.as_bytes(), &md);
-            let card = serde_json::from_str::<Value>(&json).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            let path = self.md_path(&id);
+            let md = match (crate::store::board::file_stamp(&path), cache.remove(&id)) {
+                (Some((m, s)), Some((cm, cs, text))) if m == cm && s == cs => text,
+                (None, _) if !path.exists() => Vec::new(),
+                _ => std::fs::read(&path).unwrap_or_default(),
+            };
+            let etag = if with_etag { etag_of(json.as_bytes(), &md) } else { String::new() };
+            let card = match serde_json::from_str::<Value>(&json) {
+                Ok(Value::Object(o)) => o,
+                _ => Map::new(),
+            };
             out.push(self.build_view(card, &String::from_utf8_lossy(&md), etag, &p));
         }
         Ok(out)
