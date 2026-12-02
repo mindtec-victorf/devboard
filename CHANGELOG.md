@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 - **MCP server.** `devboard mcp` (stdio) and `POST /mcp` on `devboard serve` and the desktop app expose the board as
   twelve tools (`boards`, `summary`, `show`, `search`, `inbox`, `requests`, `update`, `ask`, `reply`, `claim`,
   `release`, `create_board`) plus the agent guide as a resource. Each tool runs the CLI command, so rules, history
@@ -10,6 +10,8 @@
   `DEVBOARD_SESSION`) through `CLAUDE_ENV_FILE`. A write on a card from that session claims it when nobody holds
   it, each prompt renews the session's claims, Done releases the card, and a new `SessionEnd` hook releases the
   rest. Claim events from a session carry `session`. Outside a session nothing changes.
+- **Desktop app: waiting questions in the tray.** The tray icon is the logo's white squares and gets a red dot while
+  agents wait for you; its tooltip says how many, and a click opens For you. The page's home button is the same mark.
 
 ## 1.2.0
 - **devboard is now AnyBoard**, part of the Any* family: new logo, the page, the app and the README carry the new
