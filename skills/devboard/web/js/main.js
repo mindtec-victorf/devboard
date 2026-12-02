@@ -40,7 +40,7 @@ function applyTheme() {
 }
 
 /**
- * Renders the top bar: logo, board switcher (to home), background (on a regular board), board/table toggle, the ⌘K search, For you with its count, and the theme toggle.
+ * Renders the top bar: home button (the white squares of the logo), board switcher (to home), background (on a regular board), board/table toggle, the ⌘K search, For you with its count, and the theme toggle.
  * @returns {void}
  */
 function renderTop() {
@@ -48,7 +48,7 @@ function renderTop() {
   const onBoard = S.route.name !== "home" && S.data;
   const title = S.route.name === "foryou" ? t("home.for_you") : S.data?.board?.title || board();
   $("#top").replaceChildren(...[
-    h("button.logo", { "aria-label": t("top.home"), onclick: () => go("#/") }, h("img", { src: "/favicon.svg", alt: "" })),
+    h("button.logo", { "aria-label": t("top.home"), title: t("top.home"), onclick: () => go("#/") }, icon("mark")),
     onBoard ? h("button.pill", { "aria-label": t("top.switch"), onclick: () => go("#/") }, icon("board"), title, h("span.chev", {}, icon("chev"))) : h("span.pill", {}, icon("board"), t("home.title")),
     onBoard && S.data.kind === "board" ? h("button.pill", { onclick: () => togglePicker(board(), S.data.board.background, () => { closePicker(); refresh(); }) }, icon("img"), t("bg.title")) : null,
     onBoard ? h("div.icons", { role: "group", "aria-label": t("top.view") },

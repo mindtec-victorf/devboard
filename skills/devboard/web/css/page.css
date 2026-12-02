@@ -21,8 +21,8 @@ button{cursor:pointer;border:0;background:none}
 svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .wall{position:fixed;inset:0;background:#2b3a42 center/cover;z-index:-1;transition:opacity .6s ease}
 .top{height:56px;display:flex;align-items:center;gap:8px;padding:0 12px}
-.logo{width:36px;height:36px;border-radius:10px;display:grid;place-items:center}
-.logo img{width:34px;height:34px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
+.logo{width:44px;height:36px;border-radius:10px;display:grid;place-items:center}
+.logo svg{width:34px;height:27px;color:#fff;stroke:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
 .pill{display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:999px;background:var(--bar);font-weight:500;box-shadow:var(--sh);backdrop-filter:blur(10px);white-space:nowrap}
 .pill .chev{opacity:.6}
 .icons{display:flex;gap:2px;background:var(--bar);border-radius:999px;padding:3px;box-shadow:var(--sh)}
