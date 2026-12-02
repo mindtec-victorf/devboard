@@ -92,7 +92,7 @@ async function fetchRoute() {
 }
 
 /**
- * Renders the current view into `#view`, keeping the focused field and its caret; `enter` animates the columns, rows or tiles in, inside a View Transition.
+ * Renders the current view into `#view`, keeping the focused field and its caret and, when redrawing the same view, the scroll of the board, its columns, the table and the home; `enter` animates the columns, rows or tiles in, inside a View Transition.
  * @param {boolean} [enter]
  * @returns {Promise<void>}
  */
@@ -112,11 +112,20 @@ async function draw(enter) {
       ? h("div", { style: "height:100%" }, filterBar(), renderTable(S.data, { only: S.only, sort: S.sort, selected: S.sel, onSort: (s) => { S.sort = s; draw(); }, open: openCard }))
       : renderBoard(S.data, { requests: S.requests, selected: S.sel, only: S.only, filter: S.filter, filterError: S.filterError, act: boardActions() });
   }
+  const scrolls = enter ? [] : [...$("#view").querySelectorAll("#board, #table, .home, .col[data-col] .cards")].map((el) => [el.id || el.className, el.closest(".col")?.dataset.col, el.scrollLeft, el.scrollTop]);
   const put = () => {
     $("#view").replaceChildren(node);
+    for (const [key, col, left, top] of scrolls) {
+      const el = col ? node.querySelector(`.col[data-col="${col}"] .cards`) : node.querySelector(key.startsWith("home") ? ".home" : `#${key}`);
+      if (el) {
+        el.scrollLeft = left;
+        el.scrollTop = top;
+      }
+    }
     if (enter) (node.matches(".board,.tablewrap,.home") ? node : node.querySelector(".board,.tablewrap"))?.classList.add("enter");
     $("#view").dataset.ready = "1";
     $("#view").dataset.route = location.hash || "#/";
+    $("#view").dataset.draws = String(Number($("#view").dataset.draws || 0) + 1);
   };
   if (enter) await swap(put);
   else put();
@@ -285,23 +294,40 @@ async function show(r) {
 }
 
 let refreshTimer = 0;
+let holding = false;
+let pending = false;
 
 /**
- * Reloads the current route's data and redraws in place (no animation), at most every 250 ms and never while a card is being dragged (it waits for the drag to end); an open drawer reloads its card.
+ * Tracks whether the person holds a card (from pressing it until the mouse is released or the drag ends); a refresh asked for meanwhile runs once they let go.
+ * @returns {void}
+ */
+function trackHolding() {
+  addEventListener("pointerdown", (e) => { holding = !!e.target.closest?.(".c"); }, true);
+  const release = () => {
+    holding = false;
+    if (pending) {
+      pending = false;
+      refresh();
+    }
+  };
+  addEventListener("pointerup", release, true);
+  addEventListener("dragend", release, true);
+}
+
+/**
+ * Reloads the current route's data and redraws in place (no animation), at most every 250 ms and never while the person holds a card (it runs once they let go); an open drawer reloads its card.
  * @returns {void}
  */
 function refresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
-    if (document.querySelector(".c.dragging")) {
-      addEventListener("dragend", refresh, { once: true });
-      return;
-    }
+    if (holding) return (pending = true);
     try {
       await fetchRoute();
     } catch {
       return;
     }
+    if (holding) return (pending = true);
     await draw();
     if (S.route.card && drawerOpen()) openDrawer(board(), S.route.card, { readonly: !!S.data?.readonly && S.data?.kind !== "user", onClose: () => go({ ...S.route, card: undefined }), onChanged: refresh }).catch(() => {});
   }, 250);
@@ -427,6 +453,7 @@ function message() {
 async function start() {
   applyTheme();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  trackHolding();
   const cfg = await get("/api/config");
   await Promise.all([load(cfg.lang), loadBuiltins()]);
   installKeys({

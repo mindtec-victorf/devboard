@@ -79,3 +79,14 @@ def test_column_menu_moves_all(page_at: Callable[[str], Any]) -> None:
     pg.wait_for_function("() => !document.querySelector('.col[data-col=\"todo\"] .c')")
     assert card(page_at.base, "5")["column"] == "final"
     assert card(page_at.base, "6")["column"] == "final"
+
+
+def test_redraw_keeps_scroll(page_at: Callable[[str], Any]) -> None:
+    """A live update redraws the board without moving its sideways scroll."""
+    pg = page_at("#/b/checkout")
+    pg.evaluate("document.getElementById('board').scrollLeft = 300")
+    left = pg.evaluate("document.getElementById('board').scrollLeft")
+    draws = pg.evaluate("Number(document.getElementById('view').dataset.draws)")
+    api(page_at.base, "/api/ops", {"board": "checkout", "ops": [{"op": "set", "card": "5", "changes": {"next": "redraw"}}]})
+    pg.wait_for_function(f"() => Number(document.getElementById('view').dataset.draws) > {draws}")
+    assert pg.evaluate("document.getElementById('board').scrollLeft") == left
