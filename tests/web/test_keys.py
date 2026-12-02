@@ -89,3 +89,12 @@ def test_theme_contrast(page_at: Callable[[str], Any]) -> None:
     pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity)")
     low = [r for r in pg.evaluate(CONTRAST, ".c .num, .c .tt, .fv, .st, .who, .ask, #drawer .l, #drawer .tabs button, #drawer .md, .filter input") if r["ratio"] < 4.5]
     assert low == [], low
+
+
+def test_open_layers_draw_no_card_marks(page_at: Callable[[str], Any]) -> None:
+    """The palette's veil, marked open like the drawer and the toast, draws no pseudo-element of its own: the working ring and dot of a card's avatar stay on the card."""
+    pg = page_at("#/b/checkout")
+    pg.keyboard.press("Control+k")
+    pg.wait_for_selector("#veil.on")
+    marks = pg.evaluate("['::before', '::after'].map(p => getComputedStyle(document.getElementById('veil'), p).content)")
+    assert marks == ["none", "none"], marks
