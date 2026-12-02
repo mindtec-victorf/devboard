@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Big boards stay smooth.** On a board with more than 150 cards the page lets the browser skip laying out and
+  painting the cards off screen (and their animations); smaller boards render as before.
+
 ## 1.3.0
 - **MCP server.** `devboard mcp` (stdio) and `POST /mcp` on `devboard serve` and the desktop app expose the board as
   twelve tools (`boards`, `summary`, `show`, `search`, `inbox`, `requests`, `update`, `ask`, `reply`, `claim`,

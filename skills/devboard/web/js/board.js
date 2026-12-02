@@ -3,6 +3,8 @@ import { t } from "./i18n.js";
 import { h, icon } from "./ui.js";
 
 export const COLUMNS = ["todo", "blocked", "doing", "final", "done"];
+/** @type {number} cards above which a board lets the browser skip laying out and painting off-screen cards */
+export const BIG = 150;
 const ICONS = { todo: "lock", blocked: "flag", doing: "play", final: "check", done: "check" };
 
 /**
@@ -29,7 +31,7 @@ export function columnCards(data, col, only) {
 }
 
 /**
- * Renders the board view: the filter field, then five 365 px glass columns (For you adds Done as an empty drop target). Cards can be dragged within and between columns; "+ Add a card" and the column menu ("Move all to…") write through `act`. Read-only boards show no drag, add or menu.
+ * Renders the board view: the filter field, then five 365 px glass columns (For you adds Done as an empty drop target). Cards can be dragged within and between columns; "+ Add a card" and the column menu ("Move all to…") write through `act`. Read-only boards show no drag, add or menu. A board with more than `BIG` cards gets the `big` class, so the browser skips layout and paint of the cards off screen.
  * @param {object} data board payload from `/api/b/<id>`
  * @param {{requests: Map<string, {by: string, text: string}>, selected?: string, only: Set<string>|null, filter: string, filterError?: string, act: object}} o
  *   `act` has `open(card)`, `move(card, col, rank|undefined)`, `order(ids)`, `add(col, title)`, `moveAll(from, to)` and `filter(text)`
@@ -48,7 +50,8 @@ export function renderBoard(data, o) {
       cs.length ? null : h("div.empty", {}, user && key === "done" ? t("col.deliver") : t("col.empty")));
     return h("section.col", { dataset: { col: key }, "aria-label": name }, head, add, list);
   });
-  const board = h("section.board", { id: "board", class: user ? "foryou" : "" }, cols);
+  const big = data.cards.length > BIG;
+  const board = h("section.board", { id: "board", class: [user ? "foryou" : "", big ? "big" : ""].join(" ").trim() }, cols);
   for (const el of board.querySelectorAll(".c")) el.addEventListener("click", () => o.act.open(el.dataset.id));
   if (!ro) wireDrag(board, data, o);
   const input = h("input", { id: "filter", type: "search", value: o.filter, placeholder: t("filter.placeholder"), "aria-label": t("filter.label"), spellcheck: "false", oninput: (e) => o.act.filter(e.target.value) });

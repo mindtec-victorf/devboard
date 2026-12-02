@@ -108,3 +108,23 @@ def test_card_responsibility(page_at: Callable[[str], Any]) -> None:
     assert pg.get_attribute('.c[data-id="3"] .tbar.over', "title") == "Spent 33h of ~30h estimated · 110%"
     got = pg.evaluate("import('/js/card.js').then(m => ['12h37', '~40h', '2d', '90min', '1,5'].map(m.hours))")
     assert got == [12 + 37 / 60, 40, 16, 1.5, 1.5]
+
+
+def test_big_board_skips_offscreen_cards(page_at: Callable[[str], Any], home: Any) -> None:
+    """A board with more than 150 cards gets the `big` class, its cards use content-visibility auto, and a card far down a column still opens; the demo board stays without it."""
+    import json
+
+    from conftest import cli
+
+    pg = page_at("#/b/checkout")
+    assert pg.locator("#board.big").count() == 0
+    env, tmp = home
+    cli(env, "init", "huge", "--title", "Huge")
+    spec = tmp / "huge.json"
+    spec.write_text(json.dumps({"board": "huge", "ops": [{"op": "add", "card": str(i), "title": f"Card {i}"} for i in range(1, 161)]}))
+    cli(env, "apply", str(spec), "--board", "huge")
+    pg.goto(pg.url.split("#")[0] + "#/b/huge")
+    pg.wait_for_selector('#view[data-route="#/b/huge"] #board.big')
+    assert pg.eval_on_selector('.c[data-id="160"]', "e => getComputedStyle(e).contentVisibility") == "auto"
+    pg.locator('.c[data-id="160"]').click()
+    pg.wait_for_selector("#drawer.on")
