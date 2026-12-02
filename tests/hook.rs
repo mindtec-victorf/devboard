@@ -104,3 +104,65 @@ fn hook_never_migrates() {
     assert!(out.contains("Board p: 4 cards"), "{out}");
     assert!(!home.join("devboard.db").exists() && home.join("p/board.json").exists(), "the hook must not migrate");
 }
+
+/// Returns the active claim of card `card` on board p as {agent, until, ...}, or Null.
+fn claim(home: &Path, repo: &Path, card: &str) -> serde_json::Value {
+    let (out, _, code, _) = run(home, repo, &["who", "--json"], &[], "");
+    assert_eq!(code, 0, "{out}");
+    let all: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap();
+    all.into_iter().find(|c| c["card"] == card).unwrap_or(serde_json::Value::Null)
+}
+
+const SESSION: [(&str, &str); 2] = [("DEVBOARD_SESSION", "s1"), ("DEVBOARD_AGENT", "claude-s1")];
+
+#[test]
+fn session_start_names_the_session_in_the_env_file() {
+    let (t, home, repo) = board("x", &[]);
+    let env_file = t.path().join("env.sh");
+    let f = env_file.to_str().unwrap();
+    let start = serde_json::json!({"hook_event_name": "SessionStart", "cwd": repo, "session_id": "0f3a9c1e-77b2-4d1a-9f00-aa11bb22cc33"}).to_string();
+    assert_eq!(run(&home, &repo, &["hook"], &[("CLAUDE_ENV_FILE", f)], &start).2, 0);
+    let text = std::fs::read_to_string(&env_file).unwrap();
+    assert!(text.contains("export DEVBOARD_SESSION=0f3a9c1e-77b2-4d1a-9f00-aa11bb22cc33\n"), "{text}");
+    assert!(text.contains("export DEVBOARD_AGENT=claude-0f3a9c1e\n"), "{text}");
+    std::fs::remove_file(&env_file).unwrap();
+    assert_eq!(run(&home, &repo, &["hook"], &[("CLAUDE_ENV_FILE", f), ("DEVBOARD_AGENT", "codex-1")], &start).2, 0);
+    let text = std::fs::read_to_string(&env_file).unwrap();
+    assert!(text.contains("DEVBOARD_SESSION") && !text.contains("DEVBOARD_AGENT"), "{text}");
+}
+
+#[test]
+fn writes_from_a_session_claim_the_card() {
+    let (_t, home, repo) = board("x", &[]);
+    assert_eq!(run(&home, &repo, &["note", "1", "plain write"], &[("DEVBOARD_AGENT", "claude-s1")], "").2, 0);
+    assert!(claim(&home, &repo, "1").is_null(), "no session, no claim");
+    assert_eq!(run(&home, &repo, &["note", "1", "started"], &SESSION, "").2, 0);
+    assert_eq!(claim(&home, &repo, "1")["agent"], "claude-s1");
+    assert_eq!(run(&home, &repo, &["move", "1", "done"], &SESSION, "").2, 0);
+    assert!(claim(&home, &repo, "1").is_null(), "done releases the claim");
+}
+
+#[test]
+fn writes_from_a_session_leave_another_agents_claim() {
+    let (_t, home, repo) = board("x", &[]);
+    assert_eq!(run(&home, &repo, &["claim", "1", "--as", "codex-1"], &[], "").2, 0);
+    let (_, err, code, _) = run(&home, &repo, &["note", "1", "hi"], &SESSION, "");
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(claim(&home, &repo, "1")["agent"], "codex-1");
+}
+
+#[test]
+fn prompts_renew_and_session_end_releases_the_sessions_claims() {
+    let (_t, home, repo) = board("x", &[]);
+    assert_eq!(run(&home, &repo, &["claim", "1", "--ttl", "30m"], &SESSION, "").2, 0);
+    let before = claim(&home, &repo, "1")["until"].clone();
+    assert_eq!(run(&home, &repo, &["hook"], &[], &payload("UserPromptSubmit", &repo)).2, 0);
+    let after = claim(&home, &repo, "1");
+    assert_eq!(after["agent"], "claude-s1");
+    assert!(after["until"].as_str() > before.as_str(), "{before} -> {after}");
+    assert_eq!(run(&home, &repo, &["hook"], &[], &payload("UserPromptSubmit", &repo)).2, 0);
+    let (out, _, _, _) = run(&home, &repo, &["history", "--json"], &[], "");
+    assert_eq!(out.matches("\"claim\"").count(), 2, "a claim with more than an hour left is not renewed again");
+    assert_eq!(run(&home, &repo, &["hook"], &[], &payload("SessionEnd", &repo)).2, 0);
+    assert!(claim(&home, &repo, "1").is_null());
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- **Cards claim themselves in Claude Code.** The hook names each session (`DEVBOARD_AGENT=claude-<session>`,
+  `DEVBOARD_SESSION`) through `CLAUDE_ENV_FILE`. A write on a card from that session claims it when nobody holds
+  it, each prompt renews the session's claims, Done releases the card, and a new `SessionEnd` hook releases the
+  rest. Claim events from a session carry `session`. Outside a session nothing changes.
+
 ## 1.2.0
 - **devboard is now AnyBoard**, part of the Any* family: new logo, the page, the app and the README carry the new
   name, and the repository moved to `mindtec-victorf/anyboard` (the old address redirects). Nothing you type changes:

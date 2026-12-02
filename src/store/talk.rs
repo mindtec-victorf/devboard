@@ -13,9 +13,31 @@ impl Board {
         self.meta.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or(&self.id).to_string()
     }
 
-    /// Records that `agent` works on a card for `ttl` (30m, 2h, 1d): renewing one's own claim extends it; another agent's active claim fails with `card <repr> is claimed by <agent> until <short time>[ (<note>)]; pick another card or use --force` unless `force`, which logs `forced_from`. The event carries agent, ttl, until (ISO) and until_ts (epoch seconds).
+    /// Records that `agent` works on a card for `ttl` (30m, 2h, 1d): renewing one's own claim extends it; another agent's active claim fails with `card <repr> is claimed by <agent> until <short time>[ (<note>)]; pick another card or use --force` unless `force`, which logs `forced_from`. The event carries agent, ttl, until (ISO), until_ts (epoch seconds) and, when `DEVBOARD_SESSION` is set, the agent session it came from as `session`.
     #[allow(clippy::too_many_arguments)]
     pub fn claim(&self, db: &mut Db, cid: &str, agent: &str, ttl: &str, note: Option<&str>, force: bool, src: Option<&str>) -> Result<Map<String, Value>> {
+        let session = std::env::var("DEVBOARD_SESSION").ok().filter(|s| !s.is_empty());
+        self.claim_in(db, cid, agent, ttl, note, force, src, session.as_deref())
+    }
+
+    /// Keeps `agent` of agent session `session` on a card: claims it for 2h when nobody holds it, renews the claim when `agent` holds it with less than an hour left, and leaves the card alone when another agent holds it or the claim has an hour or more left. Returns whether a claim was written.
+    pub fn hold(&self, db: &mut Db, cid: &str, agent: &str, session: &str) -> Result<bool> {
+        let due = match claim_of(&self.events(&db.conn, cid)?) {
+            None => true,
+            Some(c) if c.get("agent").and_then(Value::as_str) == Some(agent) => {
+                c.get("until").and_then(Value::as_str).and_then(parse_ts).unwrap_or(0.0) - now_ts() < 3600.0
+            }
+            Some(_) => false,
+        };
+        if due {
+            self.claim_in(db, cid, agent, "2h", None, false, None, Some(session))?;
+        }
+        Ok(due)
+    }
+
+    /// Writes a claim as described by `claim`, tagging the event with `session` when given.
+    #[allow(clippy::too_many_arguments)]
+    fn claim_in(&self, db: &mut Db, cid: &str, agent: &str, ttl: &str, note: Option<&str>, force: bool, src: Option<&str>, session: Option<&str>) -> Result<Map<String, Value>> {
         let agent = check_agent(agent)?;
         let seconds = parse_ttl(ttl)?;
         let note = note.map(str::trim).filter(|n| !n.is_empty());
@@ -40,6 +62,9 @@ impl Board {
             let until = now_ts() + seconds as f64;
             let mut fields = vec![("agent", json!(agent)), ("ttl", json!(ttl)), ("until", json!(iso(until))), ("until_ts", json!(until))];
             fields.extend(extra);
+            if let Some(s) = session {
+                fields.push(("session", json!(s)));
+            }
             self.append_event(ctx, cid, &agent, "claim", None, note, fields, src)?;
             Ok(())
         })?;
