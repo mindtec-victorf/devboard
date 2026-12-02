@@ -185,6 +185,12 @@ pub enum Cmd {
         #[arg(long, help = "folder to write into (default: the data folder itself, which moves the database aside)")] to: Option<String>,
         #[arg(long, help = "do not ask before writing into the data folder")] yes: bool,
     },
+    #[command(about = "back up every board as text into a git folder (--to sets it, --off stops; the page and the app keep it current)")]
+    Backup {
+        #[command(flatten)] c: Common,
+        #[arg(long, help = "git folder to back up into (created and git-initialised when needed)")] to: Option<String>,
+        #[arg(long, help = "stop backing up")] off: bool,
+    },
     #[command(about = "recompute messages, claims and attachments from the history")]
     Rebuild { #[command(flatten)] c: Common },
     #[command(about = "print the devboard version")]

@@ -607,6 +607,22 @@ pub fn run(cli: Cli) -> Result<()> {
             out(&format!("devboard instructions written to {}\n", path.display()));
         }
         Cmd::Mcp { c: _ } => crate::mcp::stdio()?,
+        Cmd::Backup { c: _, to, off } => {
+            if off {
+                let was = crate::backup::off(&ctx.home)?;
+                out(if was { "backup: off
+" } else { "backup: was already off
+" });
+            } else {
+                if let Some(to) = to {
+                    let dir = crate::backup::set(&ctx.home, &ctx.cwd.join(to))?;
+                    out(&format!("backup: boards go to {} (kept current while the page or the app runs)
+", dir.display()));
+                }
+                out(&format!("{}
+", crate::backup::run(&ctx.home)?));
+            }
+        }
         Cmd::Version { c: _ } => out(&format!("devboard {}\n", env!("CARGO_PKG_VERSION"))),
         Cmd::Serve { c: _, port, open } => {
             crate::server::serve(ctx.home.clone(), port, open)?;

@@ -236,7 +236,7 @@ fn int_query(q: &str, key: &str, default: i64) -> i64 {
     }
 }
 
-/// Serves the page and the JSON API on 127.0.0.1:`port` (0 picks a free port), printing `board: serving http://127.0.0.1:<port>/ (Ctrl+C stops)` and, with `open`, opening the browser; blocks until stopped.
+/// Serves the page and the JSON API on 127.0.0.1:`port` (0 picks a free port), printing `board: serving http://127.0.0.1:<port>/ (Ctrl+C stops)` and, with `open`, opening the browser; keeps the git backup current (`backup::watch`) and blocks until stopped.
 pub fn serve(home: PathBuf, port: u16, open: bool) -> Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     rt.block_on(async move {
@@ -247,17 +247,19 @@ pub fn serve(home: PathBuf, port: u16, open: bool) -> Result<()> {
         if open {
             open_browser(&url);
         }
+        crate::backup::watch(home.clone());
         let app = Router::new().fallback(handle).with_state(Arc::new(App { home, port }));
         axum::serve(listener, app).await?;
         Ok(())
     })
 }
 
-/// Serves the page and the JSON API for the data root `home` on a free port of 127.0.0.1 from a thread of its own, for an app that embeds the board: returns the port once it listens, and the server runs until the process ends. Fails when no runtime can start or no port can be bound.
+/// Serves the page and the JSON API for the data root `home` on a free port of 127.0.0.1 from a thread of its own, for an app that embeds the board, keeping the git backup current (`backup::watch`): returns the port once it listens, and the server runs until the process ends. Fails when no runtime can start or no port can be bound.
 pub fn spawn(home: PathBuf) -> Result<u16> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let listener = rt.block_on(tokio::net::TcpListener::bind(("127.0.0.1", 0)))?;
     let port = listener.local_addr()?.port();
+    crate::backup::watch(home.clone());
     std::thread::spawn(move || {
         rt.block_on(async move {
             let app = Router::new().fallback(handle).with_state(Arc::new(App { home, port }));
