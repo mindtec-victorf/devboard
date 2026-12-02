@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod error;
+pub mod mcp;
 pub mod migrate;
 pub mod model;
 pub mod notify;

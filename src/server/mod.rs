@@ -167,6 +167,26 @@ fn json_resp(code: u16, v: &Value) -> Response {
         .expect("response")
 }
 
+/// Answers one MCP JSON-RPC message posted to `/mcp` (Streamable HTTP without sessions): 200 with the JSON answer, 202 for a notification. Refuses with 403 a request whose `Origin` is not a loopback page and with 415 a body that is not `application/json`, 400 when the body is not JSON.
+async fn mcp(req: Request) -> Response {
+    let h = req.headers();
+    let origin = h.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let local = ["http://127.0.0.1", "http://localhost", "tauri://localhost", "http://tauri.localhost"];
+    if !origin.is_empty() && !local.iter().any(|l| origin == *l || origin.strip_prefix(l).is_some_and(|r| r.starts_with(':'))) {
+        return err(403, "origin not allowed");
+    }
+    if !h.get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("application/json")) {
+        return err(415, "send Content-Type: application/json");
+    }
+    let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(413, "body too large") };
+    let Ok(msg) = serde_json::from_slice::<Value>(&bytes) else { return err(400, "body is not JSON") };
+    match tokio::task::spawn_blocking(move || crate::mcp::handle(&msg, &mut crate::mcp::Session::default())).await {
+        Ok(Some(v)) => json_resp(200, &v),
+        Ok(None) => Response::builder().status(202).body(axum::body::Body::empty()).unwrap_or_default(),
+        Err(_) => err(500, "the request crashed"),
+    }
+}
+
 /// Returns `{"error": msg}` with the given status.
 fn err(code: u16, msg: &str) -> Response {
     json_resp(code, &json!({"error": msg}))
@@ -469,6 +489,9 @@ async fn download(home: PathBuf, bid: String, cid: String, name: String, headers
 
 /// Serves POST routes: the archive switch and every card write, signed `human`; rollout and user boards answer 405.
 async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
+    if parts == ["mcp"] {
+        return mcp(req).await;
+    }
     if req.headers().get("x-board").and_then(|v| v.to_str().ok()) != Some("1") {
         return err(403, "missing X-Board header");
     }

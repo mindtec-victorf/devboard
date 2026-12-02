@@ -1,5 +1,5 @@
 use crate::cli::args::{default_by, Cli, Cmd, Common, Fields};
-use crate::cli::fmt::{ev_line, fmt_value, json_out, line, out, py_str};
+use crate::cli::fmt::{ev_line, fmt_value, json_out, line, out, py_str, warn};
 use crate::error::{BoardError, Result};
 use crate::model::derive::round_half_even;
 use crate::model::py::py_repr;
@@ -127,7 +127,7 @@ fn warn_claim(b: &AnyBoard, db: &Db, cid: &str, by: &str) {
         if agent != by {
             let until = crate::model::time::short_time(c.get("until").and_then(Value::as_str).unwrap_or(""));
             let why = c.get("note").and_then(Value::as_str).filter(|n| !n.is_empty()).map(|n| format!(" ({n})")).unwrap_or_default();
-            eprintln!("warning: card {cid} is claimed by {agent} until {until}{why}");
+            warn(&format!("warning: card {cid} is claimed by {agent} until {until}{why}"));
         }
     }
 }
@@ -177,7 +177,7 @@ fn prepare(ctx: &Ctx) -> Result<()> {
     let fresh = !crate::store::db::db_path(&ctx.home).exists();
     let mut db = ctx.rw()?;
     if let Some(msg) = crate::migrate::import::import_home(&mut db, fresh)? {
-        eprintln!("{msg}");
+        warn(&msg);
     }
     Ok(())
 }
@@ -606,6 +606,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let path = crate::cli::setup_agent::setup(&agent, &home, &project, &cli)?;
             out(&format!("devboard instructions written to {}\n", path.display()));
         }
+        Cmd::Mcp { c: _ } => crate::mcp::stdio()?,
         Cmd::Version { c: _ } => out(&format!("devboard {}\n", env!("CARGO_PKG_VERSION"))),
         Cmd::Serve { c: _, port, open } => {
             crate::server::serve(ctx.home.clone(), port, open)?;

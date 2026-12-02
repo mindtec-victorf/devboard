@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **MCP server.** `devboard mcp` (stdio) and `POST /mcp` on `devboard serve` and the desktop app expose the board as
+  twelve tools (`boards`, `summary`, `show`, `search`, `inbox`, `requests`, `update`, `ask`, `reply`, `claim`,
+  `release`, `create_board`) plus the agent guide as a resource. Each tool runs the CLI command, so rules, history
+  and claims match the command line; writes are signed with the MCP client's name when no agent is set.
+  [docs/api.md](docs/api.md) shows how to connect it and documents the HTTP API.
 - **Cards claim themselves in Claude Code.** The hook names each session (`DEVBOARD_AGENT=claude-<session>`,
   `DEVBOARD_SESSION`) through `CLAUDE_ENV_FILE`. A write on a card from that session claims it when nobody holds
   it, each prompt renews the session's claims, Done releases the card, and a new `SessionEnd` hook releases the

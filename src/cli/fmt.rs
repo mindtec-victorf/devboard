@@ -4,8 +4,36 @@ use crate::model::time::short_time;
 use serde_json::{Map, Value};
 use std::io::Write;
 
-/// Writes text to stdout as is, ignoring a closed pipe.
+thread_local! {
+    static CAPTURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Appends `text` to this thread's capture buffer and returns true while `capture` runs on this thread; returns false otherwise.
+fn captured(text: &str) -> bool {
+    CAPTURE.with(|c| c.borrow_mut().as_mut().map(|b| b.push_str(text)).is_some())
+}
+
+/// Runs `f` with everything `out` and `warn` write on this thread collected instead of printed, and returns `f`'s result with the collected text. Nested calls collect into the innermost buffer.
+pub fn capture<T>(f: impl FnOnce() -> T) -> (T, String) {
+    let outer = CAPTURE.with(|c| c.borrow_mut().replace(String::new()));
+    let r = f();
+    let text = CAPTURE.with(|c| std::mem::replace(&mut *c.borrow_mut(), outer)).unwrap_or_default();
+    (r, text)
+}
+
+/// Writes one warning line to stderr, or into the buffer of a running `capture`.
+pub fn warn(line: &str) {
+    if !captured(&format!("{line}
+")) {
+        eprintln!("{line}");
+    }
+}
+
+/// Writes text to stdout as is, ignoring a closed pipe, or into the buffer of a running `capture`.
 pub fn out(text: &str) {
+    if captured(text) {
+        return;
+    }
     let mut o = std::io::stdout().lock();
     let _ = o.write_all(text.as_bytes());
     let _ = o.flush();

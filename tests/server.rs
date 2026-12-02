@@ -321,3 +321,22 @@ fn claims_requests_reply_rank_and_user_board() {
     let r = req(&s, "POST", "/api/b/p/cards/1/move", Some(json!({"etag": c["etag"], "status": c["column"], "rank": -2})), true);
     assert_eq!((r.status, r.json()["rank"].as_i64(), r.json().get("status").cloned()), (200, Some(-2), None));
 }
+
+#[test]
+fn mcp_over_http_runs_tools_and_refuses_foreign_pages() {
+    let s = start(|_| {});
+    let call = |args: Value| json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "update", "arguments": args}});
+    let r = req(&s, "POST", "/mcp", Some(call(json!({"board": "p", "by": "cerne", "ops": [{"op": "note", "card": "1", "text": "from mcp"}]}))), false);
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json()["result"]["isError"], false, "{}", r.json());
+    let shown = req(&s, "POST", "/mcp", Some(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "show", "arguments": {"board": "p", "card": 1}}})), false).json();
+    let text = shown["result"]["content"][0]["text"].as_str().unwrap().to_string();
+    assert!(text.contains("from mcp") && text.contains("cerne"), "{text}");
+    let note = req(&s, "POST", "/mcp", Some(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})), false);
+    assert_eq!(note.status, 202);
+    let body = call(json!({"board": "p", "ops": []})).to_string().into_bytes();
+    let foreign = raw(s.port, "POST", "/mcp", &[("Content-Length", body.len().to_string()), ("Content-Type", "application/json".into()), ("Origin", "https://evil.example".into())], &body, None);
+    assert_eq!(foreign.status, 403);
+    let form = raw(s.port, "POST", "/mcp", &[("Content-Length", body.len().to_string()), ("Content-Type", "text/plain".into())], &body, None);
+    assert_eq!(form.status, 415);
+}
