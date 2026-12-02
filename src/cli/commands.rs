@@ -132,6 +132,20 @@ fn warn_claim(b: &AnyBoard, db: &Db, cid: &str, by: &str) {
     }
 }
 
+/// Keeps the writer's claim in step with a write made from an agent session (`DEVBOARD_SESSION` set, `by` as the agent): a card now in Done drops `by`'s claim, any other card is held for `by` as `Board::hold` does. Does nothing outside a session and never fails the write.
+fn auto_claim(tb: &Board, db: &mut Db, cid: &str, by: &str) {
+    let Some(session) = std::env::var("DEVBOARD_SESSION").ok().filter(|s| !s.is_empty()) else { return };
+    let Ok(view) = tb.view(&db.conn, cid) else { return };
+    if view.get("column").and_then(Value::as_str) == Some("done") {
+        let held = view.get("claimed_by").and_then(|c| c.get("agent")).and_then(Value::as_str) == Some(by);
+        if held {
+            let _ = tb.release(db, cid, by, None, None);
+        }
+    } else {
+        let _ = tb.hold(db, cid, by, &session);
+    }
+}
+
 /// Returns one inbox or requests line: `<card>#<n> <time to the minute> <by>: <text>  (<title>)`.
 fn message_line(m: &Map<String, Value>) -> String {
     let ts: String = m.get("ts").and_then(Value::as_str).unwrap_or("").chars().take(16).collect::<String>().replace('T', " ");
@@ -225,6 +239,7 @@ pub fn run(cli: Cli) -> Result<()> {
             }
             let (tb, tc, linked) = b.target(&db, &card)?;
             let (view, _) = tb.set(&mut db, &tc, ch, note.as_deref(), &by_of(&c), None, None)?;
+            auto_claim(&tb, &mut db, &tc, &by_of(&c));
             out(&format!("{}\n", line(&shown(&tb, linked, view))));
         }
         Cmd::Note { c, card, text } => {
@@ -233,6 +248,7 @@ pub fn run(cli: Cli) -> Result<()> {
             warn_claim(&b, &db, &card, &by_of(&c));
             let (tb, tc, linked) = b.target(&db, &card)?;
             let view = shown(&tb, linked, tb.note(&mut db, &tc, &text, &by_of(&c), None)?);
+            auto_claim(&tb, &mut db, &tc, &by_of(&c));
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Check { c, card, item, undo } => {
@@ -241,6 +257,7 @@ pub fn run(cli: Cli) -> Result<()> {
             warn_claim(&b, &db, &card, &by_of(&c));
             let (tb, tc, linked) = b.target(&db, &card)?;
             let view = shown(&tb, linked, tb.check(&mut db, &tc, item, !undo, &by_of(&c), None, None)?);
+            auto_claim(&tb, &mut db, &tc, &by_of(&c));
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Move { c, card, status, rank } => {
@@ -250,6 +267,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let (tb, tc, linked) = b.target(&db, &card)?;
             let rank = if linked { None } else { rank.map(|r| json!(r)) };
             let view = shown(&tb, linked, tb.move_(&mut db, &tc, &status, &by_of(&c), None, None, rank)?);
+            auto_claim(&tb, &mut db, &tc, &by_of(&c));
             out(&format!("{}\n", line(&view)));
         }
         Cmd::Summary { c, column, watch } => {
@@ -391,6 +409,7 @@ pub fn run(cli: Cli) -> Result<()> {
             warn_claim(&b, &db, &card, &by_of(&c));
             let (tb, tc, _) = b.target(&db, &card)?;
             let f = tb.attach(&mut db, &tc, &path, link, &by_of(&c), None, &ctx.cwd)?;
+            auto_claim(&tb, &mut db, &tc, &by_of(&c));
             let sha: String = f.get("sha1").and_then(Value::as_str).unwrap_or("").chars().take(12).collect();
             out(&format!("{card}: attached {} ({}, {} B, sha1 {sha})\n", py_str(&f["name"]), py_str(&f["mode"]), py_str(&f["size"])));
         }

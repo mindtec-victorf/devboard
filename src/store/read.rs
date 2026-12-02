@@ -92,7 +92,7 @@ pub fn files_of(evs: &[Map<String, Value>]) -> Vec<Map<String, Value>> {
     out.into_iter().map(|(_, r)| r).collect()
 }
 
-/// Replays a card's events into its active claim {agent, since, until, note}: a claim by the same agent before expiry keeps `since`, a release clears it, and a claim whose `until_ts` has passed counts as none.
+/// Replays a card's events into its active claim {agent, since, until, note, and session when the claim came from an agent session}: a claim by the same agent before expiry keeps `since`, a release clears it, and a claim whose `until_ts` has passed counts as none.
 pub fn claim_of(evs: &[Map<String, Value>]) -> Option<Map<String, Value>> {
     let mut cur: Option<(Map<String, Value>, f64)> = None;
     for ev in evs {
@@ -109,6 +109,9 @@ pub fn claim_of(evs: &[Map<String, Value>]) -> Option<Map<String, Value>> {
                 c.insert("since".into(), since);
                 c.insert("until".into(), ev.get("until").cloned().unwrap_or(Value::Null));
                 c.insert("note".into(), ev.get("note").cloned().unwrap_or(Value::Null));
+                if let Some(s) = ev.get("session") {
+                    c.insert("session".into(), s.clone());
+                }
                 cur = Some((c, ev.get("until_ts").and_then(Value::as_f64).unwrap_or(0.0)));
             }
             Some("release") => cur = None,

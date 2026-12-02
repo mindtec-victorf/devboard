@@ -27,6 +27,11 @@ export DEVBOARD_AGENT=claude-main
 Without it, claims refuse to run and your writes are signed `agent`, which tells nobody anything. The first
 word also picks the icon people see next to your claims (`claude`, `gemini`, `copilot`, `cursor`, `codex`).
 
+In Claude Code the plugin's hook does this for you: each session gets `DEVBOARD_AGENT=claude-<session>` (unless
+you exported a name) and `DEVBOARD_SESSION`. Then every `set`, `note`, `check`, `move` or `attach` on a card claims
+it for you when nobody holds it, each prompt renews your claims, moving a card to Done releases it, and closing
+the session releases the rest. Claim explicitly anyway when you start a card without writing to it yet.
+
 ## The round — do this every time you pick up work
 
 1. **Orient.** The SessionStart line (or `devboard hint`) tells you if this folder has a board, how many

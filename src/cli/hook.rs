@@ -102,10 +102,65 @@ fn news(db: &Db, b: &Board, cs: &[Map<String, Value>], cwd: &Path) -> crate::err
     Ok(out)
 }
 
-/// Returns the seen-file of a session: `<home>/.seen/<name>.json` where name is the session id without characters outside `[A-Za-z0-9_-]`, cut to 80; None for an empty name.
+/// Returns a session id without characters outside `[A-Za-z0-9_-]`, cut to 80.
+fn clean_session(session: &str) -> String {
+    session.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(80).collect()
+}
+
+/// Returns the seen-file of a session: `<home>/.seen/<name>.json` where name is the cleaned session id (see `clean_session`); None for an empty name.
 fn seen_file(home: &Path, session: &str) -> Option<PathBuf> {
-    let name: String = session.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(80).collect();
+    let name = clean_session(session);
     (!name.is_empty()).then(|| home.join(".seen").join(format!("{name}.json")))
+}
+
+/// Appends `export DEVBOARD_SESSION=<session>` and, when DEVBOARD_AGENT is unset, `export DEVBOARD_AGENT=claude-<first 8 characters of the session>` to the file named by CLAUDE_ENV_FILE, so the session's commands sign as its agent and hold the cards they write; does nothing without that variable.
+fn name_session(session: &str) {
+    let Some(file) = std::env::var_os("CLAUDE_ENV_FILE").filter(|f| !f.is_empty()) else { return };
+    let mut lines = format!("export DEVBOARD_SESSION={session}
+");
+    if std::env::var("DEVBOARD_AGENT").map_or(true, |a| a.is_empty()) {
+        lines.push_str(&format!("export DEVBOARD_AGENT=claude-{}
+", session.chars().take(8).collect::<String>()));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+        let _ = std::io::Write::write_all(&mut f, lines.as_bytes());
+    }
+}
+
+/// Renews (see `Board::hold`) or, with `end`, drops every active claim made from agent session `session`, on any board; the database is opened for writing only when the session holds a claim.
+fn tend(home: &Path, session: &str, end: bool) -> crate::error::Result<()> {
+    let Some(ro) = Db::open_ro(home)? else { return Ok(()) };
+    ro.conn.busy_timeout(std::time::Duration::from_millis(150)).map_err(crate::store::db::sql_err)?;
+    let mut st = ro.conn.prepare("SELECT board, card FROM claims WHERE until_ts > ?1").map_err(crate::store::db::sql_err)?;
+    let rows: Vec<(String, String)> = st
+        .query_map([crate::model::time::now_ts()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(crate::store::db::sql_err)?
+        .flatten()
+        .collect();
+    drop(st);
+    let mut mine = Vec::new();
+    for (bid, cid) in rows {
+        let b = Board::open(&ro.conn, &ro.home, &bid)?;
+        if let Some(c) = crate::store::read::claim_of(&b.events(&ro.conn, &cid)?) {
+            if c.get("session").and_then(Value::as_str) == Some(session) {
+                mine.push((bid, cid, c.get("agent").and_then(Value::as_str).unwrap_or("").to_string()));
+            }
+        }
+    }
+    drop(ro);
+    if mine.is_empty() {
+        return Ok(());
+    }
+    let mut db = Db::open_rw(home)?;
+    for (bid, cid, agent) in mine {
+        let b = Board::open(&db.conn, &db.home, &bid)?;
+        if end {
+            b.release(&mut db, &cid, &agent, Some("session ended"), None)?;
+        } else {
+            b.hold(&mut db, &cid, &agent, session)?;
+        }
+    }
+    Ok(())
 }
 
 /// Returns the set of keys stored in a seen-file (empty when missing or unreadable).
@@ -124,10 +179,26 @@ pub fn hint(home: &Path, cwd: &Path) -> crate::error::Result<Option<String>> {
     Ok(Some(hint_line(&bid, &b.cards_with(&db.conn, false)?, cwd)))
 }
 
-/// Handles one Claude Code hook call from its JSON payload and returns the line to print, or None to print nothing. SessionStart (and any event other than UserPromptSubmit) answers with the hint line and resets the session's seen-file to everything true now; UserPromptSubmit answers only with news not yet seen (`New on board <id> since your last turn:` and one `- <line>` each) and records them; no board, no session id on a prompt, or nothing new prints nothing. The output is `{"hookSpecificOutput": {"hookEventName": <event>, "additionalContext": "<devboard>\n<text>\n</devboard>"}}` with non-ASCII escaped. Linked cards are not considered.
+/// Handles one Claude Code hook call from its JSON payload and returns the line to print, or None to print nothing. With a session id, SessionStart names the session for its commands (see `name_session`), UserPromptSubmit renews the session's claims and SessionEnd drops them and prints nothing (see `tend`). SessionStart (and any event other than UserPromptSubmit) answers with the hint line and resets the session's seen-file to everything true now; UserPromptSubmit answers only with news not yet seen (`New on board <id> since your last turn:` and one `- <line>` each) and records them; no board, no session id on a prompt, or nothing new prints nothing. The output is `{"hookSpecificOutput": {"hookEventName": <event>, "additionalContext": "<devboard>\n<text>\n</devboard>"}}` with non-ASCII escaped. Linked cards are not considered.
 pub fn hook(home: &Path, stdin: &str, process_cwd: &Path) -> crate::error::Result<Option<String>> {
     let payload: Value = if stdin.trim().is_empty() { json!({}) } else { serde_json::from_str(stdin).map_err(|e| crate::error::BoardError::Io(e.to_string()))? };
     let event = payload.get("hook_event_name").and_then(Value::as_str).filter(|e| !e.is_empty()).unwrap_or("SessionStart").to_string();
+    let session = clean_session(payload.get("session_id").and_then(Value::as_str).unwrap_or(""));
+    if !session.is_empty() {
+        match event.as_str() {
+            "SessionStart" => name_session(&session),
+            "UserPromptSubmit" => {
+                let _ = tend(home, &session, false);
+            }
+            "SessionEnd" => {
+                let _ = tend(home, &session, true);
+            }
+            _ => {}
+        }
+    }
+    if event == "SessionEnd" {
+        return Ok(None);
+    }
     let cwd = payload.get("cwd").and_then(Value::as_str).filter(|c| !c.is_empty()).map(PathBuf::from).unwrap_or_else(|| process_cwd.to_path_buf());
     let Some(db) = open_quiet(home)? else { return Ok(None) };
     let Some(bid) = resolve(Some(&db), &cwd)? else { return Ok(None) };
