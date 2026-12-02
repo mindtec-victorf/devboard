@@ -67,7 +67,8 @@ fn show(app: &AppHandle) {
 
 /// Counts the open requests from agents to the person every 5 seconds and mirrors the count on the tray: the tooltip says how many wait, and the icon carries a red dot while at least one does. A data root that cannot be read counts as none.
 fn watch(app: AppHandle, home: std::path::PathBuf) {
-    let Some(base) = app.default_window_icon().map(|i| (i.rgba().to_vec(), i.width(), i.height())) else { return };
+    let icon = tray_icon();
+    let base = (icon.rgba().to_vec(), icon.width(), icon.height());
     let marked = dotted(&base.0, base.1, base.2);
     let mut shown = usize::MAX;
     loop {
@@ -150,6 +151,11 @@ fn labels() -> [&'static str; 3] {
     }
 }
 
+/// Returns the tray icon: the white squares of the logo on a transparent background, so it sits on the taskbar like the system icons.
+fn tray_icon() -> Image<'static> {
+    tauri::include_image!("icons/tray.png")
+}
+
 /// Adds the tray icon: a left click opens the board; its menu opens the board, turns starting at login on or off (the check mark follows the system setting) and quits the app.
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let [open_l, auto_l, quit_l] = labels();
@@ -159,9 +165,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &auto, &PredefinedMenuItem::separator(app)?, &quit])?;
     let mut tray = TrayIconBuilder::with_id("main").tooltip("AnyBoard").menu(&menu).show_menu_on_left_click(false);
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    tray = tray.icon(tray_icon());
     tray.on_menu_event(move |app, ev| match ev.id().as_ref() {
         "open" => show(app),
         "autostart" => {
