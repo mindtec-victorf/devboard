@@ -60,7 +60,7 @@ jobs:
           cargo install tauri-cli --version "^2" --locked
           cd app && cargo tauri build
           mkdir -p ../dist
-          find target/release/bundle -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} ../dist/ \;
+          find target/release/bundle -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) ! -name 'linuxdeploy*' -exec cp {} ../dist/ \;
           ls ../dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
