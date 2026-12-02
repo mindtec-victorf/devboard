@@ -5,7 +5,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-/// Starts devboard as a desktop app: serves the board of the data root the CLI uses (`DEVBOARD_HOME`, else `~/.devboard`) on a free localhost port, opens it in a window (hidden when started with `--hidden`, as the system does at login), and adds a tray icon. Closing the window hides it to the tray; starting the app again brings the open window forward; links to other sites open in the default browser. Exits with a message when the server cannot start.
+/// Starts AnyBoard (devboard) as a desktop app: serves the board of the data root the CLI uses (`DEVBOARD_HOME`, else `~/.devboard`) on a free localhost port, opens it in a window (hidden when started with `--hidden`, as the system does at login), and adds a tray icon. Closing the window hides it to the tray; starting the app again brings the open window forward; links to other sites open in the default browser. Exits with a message when the server cannot start.
 fn main() {
     let port = match devboard::server::spawn(devboard::store::db::home()) {
         Ok(p) => p,
@@ -20,7 +20,7 @@ fn main() {
         .setup(move |app| {
             let url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("devboard")
+                .title("AnyBoard")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(800.0, 560.0)
                 .visible(!std::env::args().any(|a| a == "--hidden"))
@@ -57,9 +57,9 @@ fn show(app: &AppHandle) {
 /// Returns the tray menu labels (open, start with the system, quit) in Portuguese when `DEVBOARD_LANG` starts with `pt`, else in English.
 fn labels() -> [&'static str; 3] {
     if std::env::var("DEVBOARD_LANG").unwrap_or_default().to_lowercase().starts_with("pt") {
-        ["Abrir o devboard", "Iniciar com o sistema", "Sair"]
+        ["Abrir o AnyBoard", "Iniciar com o sistema", "Sair"]
     } else {
-        ["Open devboard", "Start with the system", "Quit"]
+        ["Open AnyBoard", "Start with the system", "Quit"]
     }
 }
 
@@ -71,7 +71,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let auto = CheckMenuItem::with_id(app, "autostart", auto_l, true, at_login, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &auto, &PredefinedMenuItem::separator(app)?, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("main").tooltip("devboard").menu(&menu).show_menu_on_left_click(false);
+    let mut tray = TrayIconBuilder::with_id("main").tooltip("AnyBoard").menu(&menu).show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

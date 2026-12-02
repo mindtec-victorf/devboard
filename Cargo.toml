@@ -1,11 +1,11 @@
 [package]
 name = "devboard"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 rust-version = "1.89"
 description = "A local Kanban board that AI agents keep up to date"
 license = "MIT"
-repository = "https://github.com/mindtec-victorf/devboard"
+repository = "https://github.com/mindtec-victorf/anyboard"
 
 [[bin]]
 name = "devboard"
