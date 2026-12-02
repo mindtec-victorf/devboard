@@ -151,7 +151,7 @@ fn labels() -> [&'static str; 3] {
     }
 }
 
-/// Returns the tray icon: the white squares of the logo on a transparent background, so it sits on the taskbar like the system icons.
+/// Returns the tray icon as an `Image`: the white squares of the logo on a transparent background, 64×64 RGBA, embedded at compile time from `icons/tray.png`.
 fn tray_icon() -> Image<'static> {
     tauri::include_image!("icons/tray.png")
 }
