@@ -82,7 +82,7 @@ fn checklist_splits_on_newline_only() {
 
 #[test]
 fn validation_messages() {
-    let allowed = "assignee, blocked, due, estimate, next, priority, progress, rank, situation, started, status, tags, title, waiting";
+    let allowed = "assignee, blocked, due, estimate, next, priority, progress, rank, situation, spent, started, status, tags, title, waiting";
     let cases = [
         (json!({"progress": 101}), "error: progress must be an integer 0-100 or null".to_string()),
         (json!({"progress": "50"}), "error: progress must be an integer 0-100 or null".into()),

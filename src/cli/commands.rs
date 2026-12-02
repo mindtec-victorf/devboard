@@ -103,7 +103,7 @@ fn changes_from(title: Option<&str>, f: &Fields, current_tags: &[String]) -> Map
         tags.retain(|t| !f.untag.contains(t));
         ch.insert("tags".into(), json!(tags));
     }
-    for (k, v) in [("estimate", &f.estimate), ("due", &f.due), ("situation", &f.situation), ("next", &f.next)] {
+    for (k, v) in [("estimate", &f.estimate), ("spent", &f.spent), ("due", &f.due), ("situation", &f.situation), ("next", &f.next)] {
         if let Some(v) = v {
             ch.insert(k.into(), json!(v));
         }
@@ -627,7 +627,7 @@ pub fn summary_text(b: &AnyBoard, cs: &[Map<String, Value>]) -> String {
     s
 }
 
-/// Returns the `show` text: the card line, the source line for linked cards, the set fields among situation/estimate/due/tags/updated/etag, the card text after `---`, attachments, messages with their state, and the events after `--- events`.
+/// Returns the `show` text: the card line, the source line for linked cards, the set fields among situation/estimate/spent/due/tags/updated/etag, the card text after `---`, attachments, messages with their state, and the events after `--- events`.
 pub fn show_text(d: &Map<String, Value>) -> String {
     let mut s = line(d) + "\n";
     if crate::model::py::truthy(d.get("source_board")) {
@@ -638,7 +638,7 @@ pub fn show_text(d: &Map<String, Value>) -> String {
             d.get("source_title").map(py_str).unwrap_or_default()
         ));
     }
-    for key in ["situation", "estimate", "due", "tags", "updated", "etag"] {
+    for key in ["situation", "estimate", "spent", "due", "tags", "updated", "etag"] {
         if crate::model::py::truthy(d.get(key)) {
             s.push_str(&format!("  {key}: {}\n", fmt_value(&d[key])));
         }

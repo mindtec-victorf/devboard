@@ -53,6 +53,8 @@ pub struct Fields {
     pub untag: Vec<String>,
     #[arg(long)]
     pub estimate: Option<String>,
+    #[arg(long, help = "time spent so far, such as 12h37 or 3d")]
+    pub spent: Option<String>,
     #[arg(long, help = "YYYY-MM-DD")]
     pub due: Option<String>,
     #[arg(long)]

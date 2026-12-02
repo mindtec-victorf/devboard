@@ -14,6 +14,9 @@
   a question first when an agent holds it. Answers to requests take files picked, pasted or dropped.
 - **Backgrounds** per board: eight Pexels landscapes downloaded on first use and cached in `<home>/_backgrounds/`
   (gradients without network), gradients, or your own image.
+- **Cards in two parts:** the task on top (id, counters, priority/due/state dots, title, status, tags) and who has it
+  below (avatars of every agent on the card and you, who holds it, time to the due date, the agent's question as a
+  chat bubble, and a time bar of `spent` against the estimate). New card field `spent` (`set <card> --spent 12h37`).
 - **Under the hood:** the page writes through `POST /api/ops`, one validated batch per action; archive, background
   and For you order are events in the history too. `apply` and every 0.7 output are unchanged.
 

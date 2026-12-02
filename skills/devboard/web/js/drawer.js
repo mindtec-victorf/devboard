@@ -193,14 +193,14 @@ function fieldsSection() {
   const d = state.d;
   const editing = state.editing;
   const claim = d.claimed_by ? h("span", {}, agentIcon(d.claimed_by.agent), " ", d.claimed_by.agent, d.claimed_by.until ? ` · ${t("drawer.until", { time: String(d.claimed_by.until).slice(11, 16) })}` : "") : "—";
-  const view = (k) => ({ priority: d.priority ? prioLabel(d.priority) : "—", due: d.due || "—", estimate: d.estimate || "—", assignee: forLabel(d.assignee) || "—", blocked: d.blocked || "—", waiting: d.waiting || "—" })[k];
+  const view = (k) => ({ priority: d.priority ? prioLabel(d.priority) : "—", due: d.due || "—", estimate: d.estimate || "—", spent: d.spent || "—", assignee: forLabel(d.assignee) || "—", blocked: d.blocked || "—", waiting: d.waiting || "—" })[k];
   const input = (k) => k === "assignee"
     ? h("select", { name: k }, [["", t("assign.none")], ["user", t("assign.user")], ["agent", t("assign.agent")]].map(([v, l]) => h("option", { value: v, selected: (d.assignee || "") === v || null }, l)), d.assignee && !["user", "agent"].includes(d.assignee) ? h("option", { value: d.assignee, selected: true }, forLabel(d.assignee)) : null)
     : h("input", { name: k, value: d[k] ?? "", type: k === "priority" ? "number" : k === "due" ? "date" : "text", min: k === "priority" ? "1" : null });
   const f = (k, ic, label) => h("div.f", {}, h("div.l", {}, icon(ic), label), editing && !state.ro ? input(k) : view(k));
   const grid = h("div.grid", {},
     h("div.f", {}, h("div.l", {}, icon("bot"), t("f.held_by")), claim),
-    f("assignee", "user", t("f.for")), f("priority", "flag", t("f.priority")), f("due", "cal", t("f.due")), f("estimate", "lock", t("f.estimate")),
+    f("assignee", "user", t("f.for")), f("priority", "flag", t("f.priority")), f("due", "cal", t("f.due")), f("estimate", "lock", t("f.estimate")), f("spent", "play", t("f.spent")),
     editing || d.blocked ? f("blocked", "flag", t("f.blocked")) : null, editing || d.waiting ? f("waiting", "lock", t("f.waiting")) : null,
     editing ? f("next", "play", t("f.next")) : null, editing ? f("situation", "check", t("f.situation")) : null);
   const save = async () => {

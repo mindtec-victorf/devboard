@@ -80,7 +80,7 @@ def page_at(request: pytest.FixtureRequest, server: str) -> Iterator[Callable[[s
         page.goto(server + "/" + path)
         hash_ = path if path.startswith("#") else "#/"
         page.wait_for_selector(f'#view[data-route="{hash_}"]')
-        page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+        page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity)")
         return page
 
     open_.page = page  # type: ignore[attr-defined]
@@ -110,7 +110,7 @@ def api(base: str, path: str, body: Any = None) -> tuple[int, Any]:
 
 def drag(pg: Any, src: str, dst: str, dy: float | None = None) -> None:
     """Drags `src` onto `dst` with real mouse steps (down, ten moves, up) once animations have finished, scrolling `dst` into view first (the board scrolls sideways on narrow screens); `dy` is the drop point from the top of `dst`, its middle by default."""
-    pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+    pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity)")
     pg.locator(dst).scroll_into_view_if_needed()
     a = pg.locator(src).bounding_box()
     b = pg.locator(dst).bounding_box()

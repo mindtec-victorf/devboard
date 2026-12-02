@@ -57,8 +57,7 @@ export function icon(name) {
  * @returns {SVGElement}
  */
 export function agentIcon(agent) {
-  const icons = typeof AGENT_ICONS === "undefined" ? {} : AGENT_ICONS;
-  const known = icons[String(agent).split(/[-_:@]/)[0].toLowerCase()];
+  const known = agentBrand(agent);
   if (!known) return icon("bot");
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24");
@@ -70,6 +69,16 @@ export function agentIcon(agent) {
   if (0.2126 * r + 0.7152 * g + 0.0722 * b > 60) p.setAttribute("fill", `#${known.hex}`);
   s.append(p);
   return s;
+}
+
+/**
+ * Returns the brand entry of an agent from its name's first word (as `claude-main` → Claude): its title, hex colour without `#` and 24×24 SVG path, or null for an unknown agent.
+ * @param {string} agent
+ * @returns {{title: string, hex: string, path: string}|null}
+ */
+export function agentBrand(agent) {
+  const icons = typeof AGENT_ICONS === "undefined" ? {} : AGENT_ICONS;
+  return icons[String(agent).split(/[-_:@]/)[0].toLowerCase()] || null;
 }
 
 let toastTimer = 0;

@@ -196,7 +196,7 @@ Running `setup-agent` again updates the instructions in place.
 |---|---|
 | `init <id> --title T --repo <folder>` | Create a board linked to a folder |
 | `add <card> --title T` | Add a card (`--priority`, `--tag`, `--estimate`, `--due`, `--next`, `--for`) |
-| `set <card> ...` | Change a card (`--progress`, `--block`, `--wait`, `--next`, `--status`, `--for`/`--unassign`, `--note`) |
+| `set <card> ...` | Change a card (`--progress`, `--block`, `--wait`, `--next`, `--spent`, `--status`, `--for`/`--unassign`, `--note`) |
 | `note <card> "text"` | Record a milestone |
 | `check <card> <n>` | Tick checklist item *n* (`--undo` to untick) |
 | `move <card> <column>` | Move a card: `todo`, `blocked`, `doing`, `final`, `done` (`--rank` sets its place; lower goes first) |

@@ -42,7 +42,7 @@ def main() -> None:
             for name, hash_ in (("board", "#/b/checkout"), ("card", "#/b/checkout/c/4"), ("home", "#/")):
                 pg.goto(f"{base}/{hash_}")
                 pg.wait_for_selector(f'#view[data-route="{hash_}"]')
-                pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+                pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity)")
                 pg.wait_for_timeout(1500)
                 pg.screenshot(path=str(OUT / f"{name}.png"))
             browser.close()

@@ -122,3 +122,17 @@ fn board_events_stay_out_of_card_readers() {
     assert!(out.join("p/cards/1.jsonl").is_file());
     assert!(!out.join("p/cards/.jsonl").exists());
 }
+
+#[test]
+fn spent_is_a_card_field() {
+    let t = tempfile::tempdir().unwrap();
+    let (home, repo) = (t.path().join("home"), t.path().to_path_buf());
+    dev(&home, &repo, &["init", "p", "--title", "P", "--repo", "."], &[]);
+    dev(&home, &repo, &["add", "1", "--title", "A", "--estimate", "~16h"], &[]);
+    let (out, err, code) = dev(&home, &repo, &["set", "1", "--spent", "12h37"], &[]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (show, _, _) = dev(&home, &repo, &["show", "1"], &[]);
+    assert!(show.contains("  estimate: ~16h\n  spent: 12h37\n"), "{show}");
+    let (json, _, _) = dev(&home, &repo, &["show", "1", "--json"], &[]);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&json).unwrap()["spent"], "12h37", "{json}");
+}
