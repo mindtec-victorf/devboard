@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/mindtec-victorf/anyboard/actions/workflows/tests.yml"><img src="https://github.com/mindtec-victorf/anyboard/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" alt="macOS, Linux, Windows">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey" alt="Linux, Windows">
   <img src="https://img.shields.io/badge/single%20binary-Rust-orange" alt="Single binary, written in Rust">
 </p>
 
@@ -75,7 +75,9 @@ curl -fsSL https://raw.githubusercontent.com/mindtec-victorf/anyboard/main/insta
 irm https://raw.githubusercontent.com/mindtec-victorf/anyboard/main/install.ps1 | iex
 ```
 
-The installer puts a `devboard` command on your `PATH` and sets up the agents it finds.
+The installer puts a `devboard` command on your `PATH` and sets up the agents it finds. Releases ship
+binaries for Linux and Windows; on a Mac, build it from source with
+`cargo install --git https://github.com/mindtec-victorf/anyboard devboard` and set `DEVBOARD_BINARY` to it.
 [Details per agent](#supported-agents). Claude Code users can run it too, to get the `devboard`
 command in their own terminal.
 
@@ -103,13 +105,12 @@ Then go to <http://127.0.0.1:8765>.
 
 ### Or use the desktop app
 
-The release page has installers for Windows (`.msi`, `-setup.exe`), macOS (`.dmg`) and Linux (`.AppImage`, `.deb`).
+The release page has installers for Windows (`.msi`, `-setup.exe`) and Linux (`.AppImage`, `.deb`).
 The app shows the same boards in its own window, reading the same data folder the CLI writes, so your agents keep
 working as before. It lives in the tray: closing the window keeps it there, a click on the icon brings it back, and
 its menu turns *Start with the system* on or off. Notices from agents still come from the CLI, as desktop notifications.
 
-The installers are not signed yet: Windows SmartScreen asks you to confirm the first run (*More info → Run anyway*),
-and macOS asks you to open the app from *System Settings → Privacy & Security* the first time.
+The installers are not signed yet: Windows SmartScreen asks you to confirm the first run (*More info → Run anyway*).
 
 ## Working with AI agents
 
@@ -329,7 +330,7 @@ python3 tests/golden/record.py <case>     # record a golden case against devboar
 cargo run --manifest-path app/Cargo.toml  # the desktop app (Tauri 2; on Linux it needs libwebkit2gtk-4.1-dev)
 ```
 
-Tests run on Linux, macOS and Windows on every push.
+Tests run on Linux and Windows on every push.
 
 ## Credits
 
