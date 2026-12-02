@@ -38,6 +38,15 @@ jobs:
           python -m pip install -r tests/web/requirements.txt
           python -m playwright install --with-deps chromium
           python -m pytest tests/web -q
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: The desktop app builds
+        run: cargo build --manifest-path app/Cargo.toml
   install-windows:
     runs-on: windows-latest
     steps:
