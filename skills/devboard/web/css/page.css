@@ -42,11 +42,11 @@ svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .ch .n{margin-left:auto;color:var(--muted);font-weight:500;font-size:13px}
 .ch .dots{color:var(--muted);padding:2px 6px;border-radius:6px}
 .ch .dots:hover{background:rgba(9,30,66,.08)}
-.add{margin:2px 8px 6px;padding:6px 8px;color:var(--muted);border-radius:8px;font-size:13.5px;text-align:left}
+.add{margin:2px 8px 2px;padding:6px 8px;color:var(--muted);border-radius:8px;font-size:13.5px;text-align:left}
 .add:hover{background:rgba(9,30,66,.06)}
 .addf{margin:2px 8px 8px}
 .addf input{width:100%;border:0;border-radius:8px;padding:9px 10px;background:var(--card);box-shadow:var(--sh);outline:0}
-.cards{padding:0 8px 8px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:24px}
+.cards{padding:4px 8px 8px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:24px}
 .c{background:var(--card);border-radius:10px;padding:12px 12px 10px;box-shadow:var(--sh);cursor:pointer;transition:box-shadow .15s,transform .15s var(--ease);display:block;width:100%;text-align:left}
 .c:hover{box-shadow:0 0 0 2px #388bff;transform:translateY(-2px)}
 .c:active{transform:scale(.985)}
