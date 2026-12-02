@@ -94,7 +94,7 @@ function avatar(agent, tip) {
 function people(c, asker) {
   const list = [];
   const held = c.claimed_by?.agent;
-  if (held) list.push(h("span.on", {}, avatar(held, `${held} · ${t("st.working")}`)));
+  if (held) list.push(h("span.held", {}, avatar(held, `${held} · ${t("st.working")}`)));
   const a = String(c.assignee || "");
   const named = a.startsWith("agent:") ? a.slice(6) : "";
   if (named && named !== held) list.push(avatar(named));

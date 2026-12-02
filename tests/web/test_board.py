@@ -98,7 +98,7 @@ def test_card_responsibility(page_at: Callable[[str], Any]) -> None:
     """The lower part of a card: the claimed card 3 shows claude-main's avatar first with the working ring, its overdue date in red, and, once 33h are spent of ~30h, a red full time bar whose tooltip gives both; card 4 stacks the asking agent and you; durations read as hours."""
     pg = page_at("#/b/checkout")
     assert pg.get_attribute('.c[data-id="3"] .avs > :first-child .av', "title") == "claude-main · Working"
-    assert pg.locator('.c[data-id="3"] .avs > .on').count() == 1
+    assert pg.locator('.c[data-id="3"] .avs > .held').count() == 1
     assert "d late" in pg.inner_text('.c[data-id="3"] .rdue.r')
     titles = pg.eval_on_selector_all('.c[data-id="4"] .avs .av', "es => es.map(e => e.title)")
     assert titles == ["claude-main", "you"]
