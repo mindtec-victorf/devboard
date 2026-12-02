@@ -106,3 +106,21 @@ def test_home_group_names(page_at: Callable[[str], Any], home: Any) -> None:
     names = pg.locator(".grp").all_inner_texts()
     assert "acme-checkout" in names
     assert len([n for n in names if n.endswith("acme-docs")]) == 2 and all(n != "acme-docs" for n in names if n.endswith("acme-docs"))
+
+
+def test_first_run_panel_creates_a_board(page_at: Callable[[str], Any], server: str) -> None:
+    """With no active board the home shows the welcome panel with this server's MCP address; creating "Café Novo" from it opens the new board cafe-novo, and the panel is gone from the home afterwards."""
+    pg = page_at("#/")
+    assert pg.locator(".welcome").count() == 0
+    for b in ("checkout", "docs-site"):
+        assert api(server, f"/api/boards/{b}/archive", {"archived": True})[0] == 200
+    pg.reload()
+    pg.wait_for_selector(".welcome")
+    assert f"{server.rstrip('/')}/mcp" in pg.inner_text(".welcome")
+    pg.fill(".wl-form input", "Café Novo")
+    pg.click(".wl-form button")
+    pg.wait_for_selector('#view[data-route="#/b/cafe-novo"]')
+    assert api(server, "/api/b/cafe-novo")[1]["board"]["title"] == "Café Novo"
+    pg.goto(server.rstrip("/") + "/#/")
+    pg.wait_for_selector('.tile[data-board="cafe-novo"]')
+    assert pg.locator(".welcome").count() == 0

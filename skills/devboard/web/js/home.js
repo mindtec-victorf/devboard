@@ -1,7 +1,7 @@
-import { get } from "./api.js";
+import { createBoard, get } from "./api.js";
 import { t } from "./i18n.js";
 import { backgroundCss } from "./picker.js";
-import { ago, h } from "./ui.js";
+import { ago, h, toast } from "./ui.js";
 
 /**
  * Loads the home rows (`/api/boards`) and, for each regular board, its active claims (to count the agents working) and its background.
@@ -20,7 +20,7 @@ export async function loadHome() {
 }
 
 /**
- * Renders the home: a greeting with what waits for the person and how many agents work, the For you tile first, then the boards grouped by their first repository folder (named by its last folder name, or by the whole path when two groups share that name; "Other" without one), rollouts in their own group, and archived boards behind "Show archived (n)". Each tile shows its background, title, counts and badges (agents working, for you, read only).
+ * Renders the home: a greeting with what waits for the person and how many agents work (just the greeting, then the first-run panel, while there is no active board), the For you tile first, then the boards grouped by their first repository folder (named by its last folder name, or by the whole path when two groups share that name; "Other" without one), rollouts in their own group, and archived boards behind "Show archived (n)". Each tile shows its background, title, counts and badges (agents working, for you, read only).
  * @param {{rows: object[], claims: Object<string, number>, bgs: Object<string, object>}} d
  * @param {{showArchived: boolean, toggleArchived: () => void, open: (row: object) => void}} o
  * @returns {HTMLElement}
@@ -42,12 +42,57 @@ export function renderHome(d, o) {
   const last = (g) => g.split(/[\\/]/).filter(Boolean).pop() || g;
   const name = (g) => (keys.filter((k) => last(k) === last(g)).length > 1 ? g : last(g));
   const archived = boards.filter((r) => r.archived).length;
+  const first = !boards.some((r) => r.kind === "board" && !r.archived);
   return h("section.home", { id: "home" },
     h("div.hero", {}, h("h2", {}, t(hour < 12 ? "home.morning" : hour < 18 ? "home.afternoon" : "home.evening")),
-      h("p", {}, t("home.summary", { waiting: user?.cards || 0, agents: working, boards: busy }))),
+      first ? h("p", {}, " ") : h("p", {}, t("home.summary", { waiting: user?.cards || 0, agents: working, boards: busy }))),
+    first ? welcome(o) : null,
     h("div.tiles", {}, tile({ id: "user", kind: "user", title: t("home.for_you"), cards: user?.cards || 0, requests_open: user?.requests_open || 0 }, d, o)),
     keys.map((g) => [h("div.grp", { title: g }, name(g)), h("div.tiles", {}, groups.get(g).map((r) => tile(r, d, o)))]),
     archived ? h("button.showarch", { onclick: o.toggleArchived }, o.showArchived ? t("home.hide_archived") : t("home.show_archived", { n: archived })) : null);
+}
+
+/**
+ * Returns a board id made from a title: accents dropped, lowercase, every run of other characters turned into `-`, at most 40 characters; `board` when nothing is left.
+ * @param {string} title
+ * @returns {string}
+ */
+export function slug(title) {
+  const s = title.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  return s || "board";
+}
+
+/**
+ * Renders the first-run panel shown while there is no active board: how to connect an agent (the Claude Code plugin commands and this server's MCP address, each with a copy button), a form that creates a board from its title and opens it, and the sentence to ask an agent instead.
+ * @param {{open: (row: object) => void}} o home actions
+ * @returns {HTMLElement}
+ */
+function welcome(o) {
+  const line = (label, text) => h("div.wl-line", {}, h("small", {}, label), h("code", {}, text),
+    h("button.wl-copy", { type: "button", onclick: () => { navigator.clipboard?.writeText(text); toast(t("welcome.copied")); } }, t("welcome.copy")));
+  const input = h("input", { name: "title", placeholder: t("welcome.board_ph"), "aria-label": t("welcome.board_label"), autocomplete: "off" });
+  const form = h("form.wl-form", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const title = input.value.trim();
+      if (!title) return input.focus();
+      const id = slug(title);
+      try {
+        await createBoard(id, title);
+        o.open({ id, kind: "board" });
+      } catch (err) {
+        toast(err?.body?.error || t("welcome.failed"));
+      }
+    },
+  }, input, h("button.btn", { type: "submit" }, t("welcome.create")));
+  return h("section.welcome", { "aria-label": t("welcome.title") },
+    h("h3", {}, t("welcome.title")), h("p", {}, t("welcome.intro")),
+    h("h4", {}, "1 · ", t("welcome.connect")),
+    line("Claude Code", "/plugin marketplace add mindtec-victorf/anyboard"),
+    line("", "/plugin install devboard@devboard"),
+    line(t("welcome.mcp"), `${location.origin}/mcp`),
+    h("h4", {}, "2 · ", t("welcome.create_title")), form,
+    h("p.wl-hint", {}, t("welcome.ask")));
 }
 
 /**

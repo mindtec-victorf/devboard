@@ -3,6 +3,9 @@
 ## Unreleased
 - **Big boards stay smooth.** On a board with more than 150 cards the page lets the browser skip laying out and
   painting the cards off screen (and their animations); smaller boards render as before.
+- **First run.** While there is no board, the home shows how to connect an agent (the Claude Code plugin and
+  this server's MCP address, with copy buttons) and a field that creates the first board and opens it
+  (`POST /api/boards`).
 
 ## 1.3.0
 - **MCP server.** `devboard mcp` (stdio) and `POST /mcp` on `devboard serve` and the desktop app expose the board as

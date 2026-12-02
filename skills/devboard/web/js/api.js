@@ -26,6 +26,20 @@ export async function ops(board, list) {
 }
 
 /**
+ * Creates a board through `POST /api/boards`.
+ * @param {string} id board id (lowercase letters, digits and `-`)
+ * @param {string} title board title
+ * @returns {Promise<{id: string}>}
+ * @throws {{status: number, body: any}} 400 with `body.error` for an invalid or taken id
+ */
+export async function createBoard(id, title) {
+  const r = await fetch("/api/boards", { method: "POST", headers: { "Content-Type": "application/json", "X-Board": "1" }, body: JSON.stringify({ id, title }) });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw { status: r.status, body };
+  return body;
+}
+
+/**
  * Uploads a file as an attachment of a card (on its source board).
  * @param {string} board board id
  * @param {string} card card id
