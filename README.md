@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/single%20binary-Rust-orange" alt="Single binary, written in Rust">
 </p>
 
-![devboard: drag a card, leave a message, the agent claims the card and answers](docs/screenshots/demo.gif)
+![devboard: a board with glass columns over a landscape, cards with status pills and the agent working on one](docs/screenshots/board.png)
 
 ---
 
@@ -38,7 +38,10 @@ devboard replaces that with a board:
 ## Features
 
 - 🤖 **Works with Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot** and any agent that reads `AGENTS.md`
-- 🗂️ **Kanban in the browser.** Drag cards between columns and up or down inside one, tick checklists, search, filter by priority
+- 🗂️ **Kanban in the browser.** Drag cards between columns and up or down inside one, tick checklists, switch to a sortable table, pick a background for each board
+- ⌨️ **Keyboard first.** `Ctrl K` jumps to any board or card and runs actions; `j`/`k`/`h`/`l` move, `1`–`5` move a card, `?` lists the keys
+- 🔎 **One query language** for the filter, `devboard search` and the API: `for:me is:blocked tag:x p:high col:doing claimed:<agent> board:<id> has:files` plus any words
+- ⚡ **Live.** The page updates as agents write, without reloading
 - 💬 **Messages both ways.** You leave messages for your agents; they ask you for decisions, credentials or tests with `devboard ask`
 - 👤 **Who a card is for.** `--for user` or `--for agent[:<name>][@<repo>]`; everything that is for you lands on an automatic **For you** board, across all projects
 - 🔔 **Notices.** A desktop notification when an agent hands you something; agents hear about new messages and answers on their next prompt
@@ -161,7 +164,7 @@ Claims coordinate; they don't lock anything. You can still change any card from 
 
 - **Drag** a card to change its column, or up and down to reorder it. Long columns scroll on their own.
 - **Tick** checklist items; the progress bar follows.
-- **Drop files** on a card to attach them.
+- **Drop files** on a card to attach them, or paste a screenshot into an answer.
 - **Leave a message** for the agent; you'll see its reply on the card.
 - **See who** is working on a card, until when, and why, and **who it is for**; change it from the card.
 - **Answer the agents' requests** right on the card. The **For you** board, first on the home screen,
@@ -198,10 +201,11 @@ Running `setup-agent` again updates the instructions in place.
 | `check <card> <n>` | Tick checklist item *n* (`--undo` to untick) |
 | `move <card> <column>` | Move a card: `todo`, `blocked`, `doing`, `final`, `done` (`--rank` sets its place; lower goes first) |
 | `claim <card>` · `release <card>` · `who` | Claim a card, release it, list claims |
-| `inbox` · `reply <card> <n> "text"` | Read messages · answer one |
+| `inbox` · `reply <card> <n> "text"` | Read messages · answer one (`inbox --watch` keeps printing as messages arrive) |
 | `ask <card> "text"` · `requests` | Ask the person for something · list what waits for them (`--all`: every board) |
 | `attach <card> <file>` · `files <card>` · `detach <card> <name>` | Attachments (`--link` keeps the file where it is) |
-| `summary` · `show <card>` · `history` · `pending` | Read the board (`--json` for scripts) |
+| `summary` · `show <card>` · `history` · `pending` | Read the board (`--json` for scripts; `summary --watch` reprints on every change) |
+| `search "<query>"` | Find cards across boards: `for:me is:blocked tag:x p:high col:doing claimed:<agent> board:<id> has:files` and free text |
 | `boards` · `archive <id>` · `unarchive <id>` | Manage boards |
 | `apply <file.json>` | Run many changes at once; nothing is written if one is invalid |
 | `validate` · `audit` | Check the files · check the history matches them |
