@@ -150,14 +150,17 @@ fn get_board_detail_and_rev() {
 fn static_files_and_traversal() {
     let s = start(|_| {});
     assert_eq!(req(&s, "GET", "/", None, false).status, 200);
-    assert_eq!(req(&s, "GET", "/app.js", None, false).header("content-type").as_deref(), Some("text/javascript; charset=utf-8"));
+    assert_eq!(req(&s, "GET", "/js/main.js", None, false).header("content-type").as_deref(), Some("text/javascript; charset=utf-8"));
+    assert_eq!(req(&s, "GET", "/css/page.css", None, false).header("content-type").as_deref(), Some("text/css; charset=utf-8"));
+    assert_eq!(req(&s, "GET", "/fonts/inter.woff2", None, false).header("content-type").as_deref(), Some("font/woff2"));
+    assert_eq!(req(&s, "GET", "/js/../index.html", None, false).status, 404);
     assert_eq!(req(&s, "GET", "/../SKILL.md", None, false).status, 404);
-    assert_eq!(req(&s, "GET", "/web/app.js", None, false).status, 404);
+    assert_eq!(req(&s, "GET", "/web/js/main.js", None, false).status, 404);
     let f = req(&s, "GET", "/favicon.svg", None, false);
     assert!(f.status == 200 && f.header("content-type").unwrap().starts_with("image/svg+xml") && String::from_utf8_lossy(&f.body).contains("<svg"));
     assert_eq!(req(&s, "GET", "/i18n/es.json", None, false).status, 200);
     assert_eq!(req(&s, "GET", "/i18n/xx.json", None, false).status, 404);
-    assert_eq!(req(&s, "GET", "/i18n/..%2Fapp.js", None, false).status, 404);
+    assert_eq!(req(&s, "GET", "/i18n/..%2Fjs%2Fmain.js", None, false).status, 404);
     let c = req(&s, "GET", "/api/config", None, false).json();
     assert_eq!(c["lang"], "pt-BR");
     assert_eq!(c["langs"][0], "en");

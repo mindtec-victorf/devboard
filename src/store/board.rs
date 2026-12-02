@@ -401,6 +401,17 @@ pub fn etag_of(json: &[u8], md: &[u8]) -> String {
     hex[..12].to_string()
 }
 
+/// Appends a board-level event (card `''`) with keys ts, by, kind and then `payload`, in the open transaction; card readers, history and export skip these events. Returns the new `seq`.
+pub fn append_board_event(ctx: &WriteCtx, board: &str, kind: &str, payload: Map<String, Value>, by: &str) -> Result<i64> {
+    let mut ev = Map::new();
+    ev.insert("ts".into(), json!(now()));
+    ev.insert("by".into(), json!(by));
+    ev.insert("kind".into(), json!(kind));
+    ev.extend(payload);
+    insert_event(&ctx.tx, board, "", &ev, None)?;
+    Ok(ctx.tx.last_insert_rowid())
+}
+
 /// Inserts one event (serialised like Python's `json.dumps`, or the given original `line`) into the history and updates the projections it affects: open messages and answers, the active claim, and the current attachments.
 pub fn insert_event(conn: &Connection, board: &str, cid: &str, ev: &Map<String, Value>, line: Option<&str>) -> Result<()> {
     let text = match line {

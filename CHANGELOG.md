@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0
+- **A new page.** Glass columns over a landscape, compact cards with a status pill, a card drawer (General,
+  Messages, Files, History), a sortable table, a home grouped by project folder and the For you board. Light and dark
+  themes, motion that respects reduced motion, and Inter embedded so the page works offline.
+- **Keyboard first.** `Ctrl K` palette (jump to any board or card, run actions), `/` filter, `j`/`k`/`h`/`l` and the
+  arrows, `Enter`/`Esc`, `1`–`5` move a card, `a` assign, `m` message, `g h`, `g u`, `?`.
+- **One query language** for the page filter, `devboard search "<query>"` and `GET /api/search`:
+  `for:me is:blocked tag:x p:high col:doing claimed:<agent> board:<id> has:files` plus free text.
+- **Live updates** over Server-Sent Events (`GET /api/events`), including card texts edited by hand; the page falls
+  back to polling. `summary --watch` and `inbox --watch` keep printing as things change.
+- **For you:** drag to reorder (your order only) or to another column; drop on Done to deliver the source card, with
+  a question first when an agent holds it. Answers to requests take files picked, pasted or dropped.
+- **Backgrounds** per board: eight Pexels landscapes downloaded on first use and cached in `<home>/_backgrounds/`
+  (gradients without network), gradients, or your own image.
+- **Cards in two parts:** the task on top (id, counters, priority/due/state dots, title, status, tags) and who has it
+  below (avatars of every agent on the card and you, who holds it, time to the due date, the agent's question as a
+  chat bubble, and a time bar of `spent` against the estimate). New card field `spent` (`set <card> --spent 12h37`).
+- **Under the hood:** the page writes through `POST /api/ops`, one validated batch per action; archive, background
+  and For you order are events in the history too. `apply` and every 0.7 output are unchanged.
+
 ## 1.0.0
 - **One Rust binary on SQLite.** The same commands, flags, exit codes and output as 0.7, checked case by case
   against 0.7.0 (`tests/golden`). Reads are several times faster; the hook costs a few milliseconds.

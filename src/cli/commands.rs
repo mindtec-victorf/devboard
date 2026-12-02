@@ -103,7 +103,7 @@ fn changes_from(title: Option<&str>, f: &Fields, current_tags: &[String]) -> Map
         tags.retain(|t| !f.untag.contains(t));
         ch.insert("tags".into(), json!(tags));
     }
-    for (k, v) in [("estimate", &f.estimate), ("due", &f.due), ("situation", &f.situation), ("next", &f.next)] {
+    for (k, v) in [("estimate", &f.estimate), ("spent", &f.spent), ("due", &f.due), ("situation", &f.situation), ("next", &f.next)] {
         if let Some(v) = v {
             ch.insert(k.into(), json!(v));
         }
@@ -166,6 +166,25 @@ fn prepare(ctx: &Ctx) -> Result<()> {
         eprintln!("{msg}");
     }
     Ok(())
+}
+
+/// Prints `render`'s text; with `watch`, keeps checking every 500 ms and, after each change to events or card texts, prints one empty line and the text again, until the process is stopped.
+fn print_watching(ctx: &Ctx, watch: bool, render: impl Fn(&Db) -> Result<String>) -> Result<()> {
+    let db = ctx.ro()?.expect("ro always opens");
+    out(&render(&db)?);
+    if !watch {
+        return Ok(());
+    }
+    let mut w = crate::server::live::Watch::new(&db, None)?;
+    w.poll(&db)?;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let db = ctx.ro()?.expect("ro always opens");
+        let c = w.poll(&db)?;
+        if c.reset || !c.events.is_empty() || !c.md.is_empty() {
+            out(&format!("\n{}", render(&db)?));
+        }
+    }
 }
 
 /// Runs one parsed command and prints its output.
@@ -233,18 +252,16 @@ pub fn run(cli: Cli) -> Result<()> {
             let view = shown(&tb, linked, tb.move_(&mut db, &tc, &status, &by_of(&c), None, None, rank)?);
             out(&format!("{}\n", line(&view)));
         }
-        Cmd::Summary { c, column } => {
-            let db = ctx.ro()?;
-            let b = board_of(&ctx, db.as_ref(), &c)?;
-            let mut cs = b.cards_with(db.as_ref().expect("board implies db"), c.json)?;
-            if let Some(col) = column.filter(|c| !c.is_empty()) {
-                cs.retain(|c| c.get("column").and_then(Value::as_str) == Some(col.as_str()));
-            }
-            if c.json {
-                out(&json_out(&json!({"board": b.meta(), "cards": cs})));
-                return Ok(());
-            }
-            out(&summary_text(&b, &cs));
+        Cmd::Summary { c, column, watch } => {
+            let render = |db: &Db| -> Result<String> {
+                let b = board_of(&ctx, Some(db), &c)?;
+                let mut cs = b.cards_with(db, c.json)?;
+                if let Some(col) = column.as_deref().filter(|c| !c.is_empty()) {
+                    cs.retain(|c| c.get("column").and_then(Value::as_str) == Some(col));
+                }
+                Ok(if c.json { json_out(&json!({"board": b.meta(), "cards": cs})) } else { summary_text(&b, &cs) })
+            };
+            print_watching(&ctx, watch, render)?;
         }
         Cmd::Show { c, card, events } => {
             let db = ctx.ro()?;
@@ -314,21 +331,29 @@ pub fn run(cli: Cli) -> Result<()> {
             }
             out(&s);
         }
-        Cmd::Inbox { c } => {
-            let db = ctx.ro()?;
-            let b = board_of(&ctx, db.as_ref(), &c)?;
-            let msgs = b.inbox(db.as_ref().expect("db"), "agent")?;
-            if c.json {
-                out(&json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
-                return Ok(());
-            }
-            let mut s: String = msgs.iter().map(|m| message_line(m) + "\n").collect();
-            if msgs.is_empty() {
-                s.push_str("nothing waiting for the agent\n");
-            } else {
-                s.push_str(&format!("{} message(s) waiting; answer with devboard.py reply <card> <n> \"...\"\n", msgs.len()));
-            }
+        Cmd::Search { c: _, query } => {
+            let q = crate::query::parse(&query)?;
+            let db = ctx.ro()?.expect("ro always opens");
+            let s: String = crate::query::search(&db, &q)?.iter().map(|(b, v)| format!("{b}  {}
+", line(v))).collect();
             out(&s);
+        }
+        Cmd::Inbox { c, watch } => {
+            let render = |db: &Db| -> Result<String> {
+                let b = board_of(&ctx, Some(db), &c)?;
+                let msgs = b.inbox(db, "agent")?;
+                if c.json {
+                    return Ok(json_out(&Value::Array(msgs.into_iter().map(Value::Object).collect())));
+                }
+                let mut s: String = msgs.iter().map(|m| message_line(m) + "\n").collect();
+                if msgs.is_empty() {
+                    s.push_str("nothing waiting for the agent\n");
+                } else {
+                    s.push_str(&format!("{} message(s) waiting; answer with devboard.py reply <card> <n> \"...\"\n", msgs.len()));
+                }
+                Ok(s)
+            };
+            print_watching(&ctx, watch, render)?;
         }
         Cmd::Ask { c, card, text } => {
             let mut db = ctx.rw()?;
@@ -485,12 +510,12 @@ pub fn run(cli: Cli) -> Result<()> {
             };
             let b = crate::store::home::open_any(&db, &bid)?;
             let ops_json = spec.get("ops").and_then(Value::as_array).cloned().unwrap_or_default();
-            let ops = crate::cli::apply::plan(&db, &b, &ops_json)?;
+            let ops = crate::cli::apply::plan(&db, &b, &ops_json, crate::cli::apply::OpSet::Apply07)?;
             if dry_run {
                 out(&format!("ok: {} op(s) valid for board {} (dry run, nothing written)\n", ops.len(), b.id()));
                 return Ok(());
             }
-            let n = crate::cli::apply::run(&mut db, b.writable()?, ops, &src, &by_of(&c))?;
+            let n = crate::cli::apply::run(&mut db, &b, ops, Some(&src), &by_of(&c))?;
             out(&format!("applied {n} op(s) to board {} (src {src})\n", b.id()));
         }
         Cmd::Migrate { c: _, dry_run } => {
@@ -602,7 +627,7 @@ pub fn summary_text(b: &AnyBoard, cs: &[Map<String, Value>]) -> String {
     s
 }
 
-/// Returns the `show` text: the card line, the source line for linked cards, the set fields among situation/estimate/due/tags/updated/etag, the card text after `---`, attachments, messages with their state, and the events after `--- events`.
+/// Returns the `show` text: the card line, the source line for linked cards, the set fields among situation/estimate/spent/due/tags/updated/etag, the card text after `---`, attachments, messages with their state, and the events after `--- events`.
 pub fn show_text(d: &Map<String, Value>) -> String {
     let mut s = line(d) + "\n";
     if crate::model::py::truthy(d.get("source_board")) {
@@ -613,7 +638,7 @@ pub fn show_text(d: &Map<String, Value>) -> String {
             d.get("source_title").map(py_str).unwrap_or_default()
         ));
     }
-    for key in ["situation", "estimate", "due", "tags", "updated", "etag"] {
+    for key in ["situation", "estimate", "spent", "due", "tags", "updated", "etag"] {
         if crate::model::py::truthy(d.get(key)) {
             s.push_str(&format!("  {key}: {}\n", fmt_value(&d[key])));
         }

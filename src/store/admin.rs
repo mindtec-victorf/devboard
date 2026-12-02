@@ -26,16 +26,34 @@ pub fn tilde(path: &str) -> String {
     }
 }
 
-/// Hides (`on` = true) or shows again a board by appending {ts, by, board, archived} to the archive log; fails with `NotFound` for an unknown board and with the `by` rule for a blank writer.
+/// Hides (`on` = true) or shows again a board by appending {ts, by, board, archived} to the archive log and an `archive`/`unarchive` board event in the same transaction; fails with `NotFound` for an unknown board and with the `by` rule for a blank writer.
 pub fn set_archived(db: &mut Db, bid: &str, on: bool, by: &str) -> Result<Map<String, Value>> {
     let by = check_by(by)?;
     crate::store::home::open_any(db, bid)?;
     let line = dumps(&json!({"ts": now(), "by": by, "board": bid, "archived": on}), None, false);
     db.write(|ctx| {
         ctx.tx.execute("INSERT INTO archive_log (line) VALUES (?1)", [line]).map_err(sql_err)?;
+        crate::store::board::append_board_event(ctx, bid, if on { "archive" } else { "unarchive" }, Map::new(), &by)?;
         Ok(())
     })?;
     Ok(json!({"id": bid, "archived": on}).as_object().cloned().unwrap_or_default())
+}
+
+/// Sets a board's background (`value` = {kind, id}) in its metadata and logs a `background` board event with the value, in one transaction; fails with `NotFound` for an unknown board and with the `by` rule for a blank writer. Returns the new metadata.
+pub fn set_background(db: &mut Db, bid: &str, value: Value, by: &str) -> Result<Map<String, Value>> {
+    let by = check_by(by)?;
+    let b = crate::store::board::Board::open(&db.conn, &db.home, bid)?;
+    let mut meta = b.meta.clone();
+    meta.insert("background".into(), value.clone());
+    let text = dumps(&Value::Object(meta.clone()), Some(2), false) + "\n";
+    db.write(|ctx| {
+        ctx.tx.execute("UPDATE boards SET meta_json = ?1 WHERE id = ?2", rusqlite::params![text, bid]).map_err(sql_err)?;
+        let mut payload = Map::new();
+        payload.insert("background".into(), value);
+        crate::store::board::append_board_event(ctx, bid, "background", payload, &by)?;
+        Ok(())
+    })?;
+    Ok(meta)
 }
 
 /// Returns the home-screen rows of every board: id, kind, archived, title, cards, done (cards in the last column), group (first repo), group_name, group_label (first repo with `~`), counts per column, avg progress (rounded half to even), messages_open, requests_open and updated (newest card update, else the board's creation time); a board that fails to load becomes an error row without group_label and requests_open.

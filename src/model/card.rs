@@ -4,11 +4,11 @@ use crate::model::ids::normalize_assignee;
 use chrono::NaiveDate;
 use serde_json::{Map, Value};
 
-pub const FIELD_ORDER: [&str; 16] = [
+pub const FIELD_ORDER: [&str; 17] = [
     "id", "title", "status", "started", "progress", "blocked", "waiting", "assignee", "priority", "rank", "tags",
-    "estimate", "due", "situation", "next", "updated",
+    "estimate", "spent", "due", "situation", "next", "updated",
 ];
-pub const TEXT_FIELDS: [&str; 6] = ["title", "blocked", "waiting", "estimate", "situation", "next"];
+pub const TEXT_FIELDS: [&str; 7] = ["title", "blocked", "waiting", "estimate", "spent", "situation", "next"];
 
 /// Returns the card fields a write may change, sorted: every field of FIELD_ORDER except `id` and `updated`.
 pub fn allowed_fields() -> Vec<&'static str> {

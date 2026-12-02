@@ -1,31 +1,44 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-i18n="page.title">Development board</title>
-  <link rel="preload" href="fonts/nunito-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>devboard</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/css/page.css">
+<script src="/agent-icons.js"></script>
+<script type="module" src="/js/main.js"></script>
 </head>
 <body>
-  <header class="top">
-    <div>
-      <p class="eyebrow"><img class="mark" src="favicon.svg" alt=""><span data-i18n="eyebrow">Development · local only</span></p>
-      <h1 id="title" data-i18n="page.title">Development board</h1>
-      <p class="sub" id="sub"></p>
-    </div>
-    <nav class="tabs" id="tabs"></nav>
-  </header>
-  <div class="toolbar" id="toolbar">
-    <label class="search"><span id="i-search"></span><input id="search" type="search" placeholder="Search by number, title or text…" data-i18n-placeholder="toolbar.search"></label>
-    <label class="prio"><input id="prio" type="checkbox" hidden><span id="i-target"></span> <span id="prio-label" data-i18n="toolbar.prio">Priority queue only</span></label>
-    <div class="stats" id="stats"></div>
-  </div>
-  <main id="main"></main>
-  <p class="shortcuts" data-i18n="shortcuts">Shortcuts: / search · Esc back · Ctrl+Enter send</p>
-  <div id="toast" role="status" aria-live="polite"></div>
-  <script src="agent-icons.js"></script>
-  <script src="app.js"></script>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v10"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-exp" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/></symbol>
+<symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+</defs></svg>
+<div class="wall" id="wA"></div><div class="wall" id="wB"></div>
+<header class="top" id="top"></header>
+<main id="view"></main>
+<aside class="drawer" id="drawer" aria-label="Card"></aside>
+<div class="veil" id="veil"></div>
+<div class="picker" id="picker"></div>
+<div class="credit" id="credit"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

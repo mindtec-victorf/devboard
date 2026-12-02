@@ -16,7 +16,7 @@ pub fn export_files(db: &Db, to: &Path, copy_text: bool) -> Result<usize> {
         for (cid, json) in &cards {
             std::fs::write(dir.join("cards").join(format!("{cid}.json")), json)?;
         }
-        let mut st = db.conn.prepare("SELECT card, line FROM events WHERE board = ?1 ORDER BY seq").map_err(sql_err)?;
+        let mut st = db.conn.prepare("SELECT card, line FROM events WHERE board = ?1 AND card <> '' ORDER BY seq").map_err(sql_err)?;
         let mut by_card: Vec<(String, String)> = Vec::new();
         for (card, line) in st.query_map([bid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(sql_err)?.flatten() {
             match by_card.iter_mut().find(|(c, _)| *c == card) {
@@ -74,7 +74,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
 pub fn rebuild(db: &mut Db) -> Result<usize> {
     db.write(|ctx| {
         ctx.tx.execute_batch("DELETE FROM messages; DELETE FROM claims; DELETE FROM files;").map_err(sql_err)?;
-        let mut st = ctx.tx.prepare("SELECT board, card, line FROM events ORDER BY seq").map_err(sql_err)?;
+        let mut st = ctx.tx.prepare("SELECT board, card, line FROM events WHERE card <> '' ORDER BY seq").map_err(sql_err)?;
         let rows: Vec<(String, String, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql_err)?.flatten().collect();
         drop(st);
         for (board, card, line) in &rows {

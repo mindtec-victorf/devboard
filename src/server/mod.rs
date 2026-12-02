@@ -1,3 +1,6 @@
+pub mod live;
+mod ops;
+
 use crate::error::{BoardError, Result};
 use crate::model::pyjson::dumps;
 use crate::special::link_view;
@@ -13,6 +16,71 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 const MAX_BODY: usize = 256_000;
+const MAX_BACKGROUND: usize = 10 * 1024 * 1024;
+const BACKGROUND_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "avif"];
+
+/// Stores an uploaded background of a regular board as `<board folder>/_bg.<ext>` (replacing any earlier one) and sets the board's background to {kind: upload, id: the first 8 hex digits of the image's sha1} (a new image gets a new id, so pages fetch it again); fails with a usage error for a file name whose extension is not png, jpg, jpeg, webp, gif or avif, and with the read-only error for the user and rollout boards. Answers 200 {background}.
+fn save_background(home: &std::path::Path, bid: &str, name: &str, bytes: &[u8]) -> Result<(u16, Value)> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    let mut db = Db::open_rw(home)?;
+    let b = crate::special::open(&db, bid)?;
+    let dir = b.writable()?.dir.clone();
+    if !BACKGROUND_EXTS.contains(&ext.as_str()) {
+        return Err(BoardError::Usage(format!("background must be an image ({})", BACKGROUND_EXTS.join(", "))));
+    }
+    for old in BACKGROUND_EXTS {
+        let _ = std::fs::remove_file(dir.join(format!("_bg.{old}")));
+    }
+    let tmp = dir.join(format!("_bg.{ext}.tmp"));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, dir.join(format!("_bg.{ext}")))?;
+    let id: String = {
+        use sha1::{Digest, Sha1};
+        Sha1::digest(bytes).iter().take(4).map(|b| format!("{b:02x}")).collect()
+    };
+    let value = json!({"kind": "upload", "id": id});
+    crate::store::admin::set_background(&mut db, bid, value.clone(), "human")?;
+    Ok((200, json!({"background": value})))
+}
+
+/// Returns a built-in background photo (`p<n>.jpg`, 1920 px, or `p<n>-sm.jpg`, 600 px) for an id listed in the embedded `backgrounds/credits.json`. The first request downloads it with `curl` from Pexels (`DEVBOARD_BACKGROUNDS_URL`, with `{n}` and `{w}` placeholders, replaces the source) into `<home>/_backgrounds/`; later requests read that copy. Returns None for an unlisted id, or when the photo is not cached and cannot be downloaded (no network, no curl).
+fn builtin_background(home: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+    let (stem, small) = match name.strip_suffix("-sm.jpg") {
+        Some(s) => (s, true),
+        None => (name.strip_suffix(".jpg")?, false),
+    };
+    let listed: Value = serde_json::from_slice(&Web::get("backgrounds/credits.json")?.data).ok()?;
+    if !listed.as_array()?.iter().any(|c| c["id"] == stem) {
+        return None;
+    }
+    let n = stem.strip_prefix('p').filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?;
+    let dir = home.join("_backgrounds");
+    let path = dir.join(name);
+    if let Ok(bytes) = std::fs::read(&path) {
+        return Some(bytes);
+    }
+    let template = std::env::var("DEVBOARD_BACKGROUNDS_URL").unwrap_or_else(|_| "https://images.pexels.com/photos/{n}/pexels-photo-{n}.jpeg?auto=compress&cs=tinysrgb&w={w}".into());
+    let url = template.replace("{n}", n).replace("{w}", if small { "600" } else { "1920" });
+    std::fs::create_dir_all(&dir).ok()?;
+    let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
+    let ok = std::process::Command::new("curl").args(["-fsSL", "--max-time", "30", "-o"]).arg(&tmp).arg(&url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    if !ok {
+        let _ = std::fs::remove_file(&tmp);
+        return None;
+    }
+    std::fs::rename(&tmp, &path).ok()?;
+    std::fs::read(&path).ok()
+}
+
+/// Returns the bytes and content type of a board's uploaded background (`<board folder>/_bg.<ext>`), or None when the board has none.
+fn background_file(home: &std::path::Path, bid: &str) -> Option<(Vec<u8>, String)> {
+    let db = ro(home).ok()?;
+    let dir = crate::store::board::Board::open(&db.conn, &db.home, bid).ok()?.dir;
+    BACKGROUND_EXTS.iter().find_map(|e| {
+        let p = dir.join(format!("_bg.{e}"));
+        std::fs::read(&p).ok().map(|b| (b, mime_guess::from_path(&p).first_or_octet_stream().essence_str().to_string()))
+    })
+}
 const MAX_UPLOAD: u64 = 2 * 1024 * 1024 * 1024;
 const TEXT_EXT: [&str; 13] = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "yaml", "yml", "xml", "sql", "ini", "toml"];
 
@@ -25,17 +93,18 @@ struct App {
     port: u16,
 }
 
-/// Returns the embedded page file and content type of an exact static path (`/`, `/index.html`, `/app.js`, `/app.css`, `/fonts/nunito-sans.woff2`, `/favicon.svg`, `/agent-icons.js`).
-fn static_file(path: &str) -> Option<(&'static str, &'static str)> {
-    Some(match path {
-        "/" | "/index.html" => ("index.html", "text/html; charset=utf-8"),
-        "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
-        "/app.css" => ("app.css", "text/css; charset=utf-8"),
-        "/fonts/nunito-sans.woff2" => ("fonts/nunito-sans.woff2", "font/woff2"),
-        "/favicon.svg" => ("favicon.svg", "image/svg+xml"),
-        "/agent-icons.js" => ("agent-icons.js", "text/javascript; charset=utf-8"),
+/// Returns the embedded page file name and content type for a static path: `/` and `/index.html` give `index.html`; `/favicon.svg`, `/agent-icons.js` and any file under `/js/`, `/css/`, `/fonts/` or `/backgrounds/` give that file, typed by its extension (text types in UTF-8); anything else is None.
+fn static_file(path: &str) -> Option<(String, String)> {
+    let name = match path {
+        "/" | "/index.html" => "index.html",
+        "/favicon.svg" => "favicon.svg",
+        "/agent-icons.js" => "agent-icons.js",
+        p if ["/js/", "/css/", "/fonts/", "/backgrounds/"].iter().any(|d| p.starts_with(d)) && !p.contains("..") => &p[1..],
         _ => return None,
-    })
+    };
+    let mime = mime_guess::from_path(name).first_or_octet_stream();
+    let ctype = if mime.type_() == "text" || mime.subtype() == "javascript" { format!("{}; charset=utf-8", mime.essence_str().replace("application/javascript", "text/javascript")) } else { mime.essence_str().to_string() };
+    Some((name.to_string(), ctype))
 }
 
 /// Returns the page languages: `en` first, then the other embedded `i18n/<lang>.json` names sorted.
@@ -200,8 +269,15 @@ async fn handle(State(app): State<Arc<App>>, req: Request) -> Response {
 
 /// Serves GET routes (see the HTTP API section of the compatibility contract).
 async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: HeaderMap) -> Response {
+    if let Some(name) = path.strip_prefix("/backgrounds/").filter(|n| n.ends_with(".jpg") && !n.contains('/')) {
+        let (home, name) = (app.home.clone(), name.to_string());
+        return match tokio::task::spawn_blocking(move || builtin_background(&home, &name)).await {
+            Ok(Some(bytes)) => Response::builder().status(200).header("Content-Type", "image/jpeg").header("Cache-Control", "max-age=86400").body(Body::from(bytes)).expect("response"),
+            _ => err(404, "not found"),
+        };
+    }
     if let Some((name, ctype)) = static_file(path) {
-        if let Some(f) = Web::get(name) {
+        if let Some(f) = Web::get(&name) {
             return Response::builder().status(200).header("Content-Type", ctype).header("Cache-Control", "no-store").body(Body::from(f.data.into_owned())).expect("response");
         }
     }
@@ -216,6 +292,16 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
     let p: Vec<&str> = parts.iter().map(String::as_str).collect();
     match p.as_slice() {
         ["api", "config"] => json_resp(200, &config(&home)),
+        ["api", "events"] => events(home, query(q, "since").and_then(|s| s.trim().parse::<i64>().ok())),
+        ["api", "search"] => {
+            let text = query(q, "q").unwrap_or_default();
+            blocking(move || {
+                let parsed = crate::query::parse(&text)?;
+                let found = crate::query::search(&ro(&home)?, &parsed)?;
+                Ok((200, Value::Array(found.into_iter().map(|(b, c)| json!({"board": b, "card": c})).collect())))
+            }, false)
+            .await
+        }
         ["api", "boards"] => blocking(move || Ok((200, json!(crate::store::admin::overview(Some(&ro(&home)?))?))), false).await,
         ["api", "rev"] => {
             let bid = query(q, "board").unwrap_or_default();
@@ -224,6 +310,13 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
                 Ok((200, json!({"rev": crate::special::open(&db, &bid)?.rev(&db)?})))
             }, false)
             .await
+        }
+        ["api", "b", bid, "background"] => {
+            let bid = bid.to_string();
+            match tokio::task::spawn_blocking(move || background_file(&home, &bid)).await {
+                Ok(Some((bytes, ctype))) => Response::builder().status(200).header("Content-Type", ctype).header("Cache-Control", "no-store").body(Body::from(bytes)).expect("response"),
+                _ => err(404, "not found"),
+            }
         }
         ["api", "b", bid, rest @ ..] => {
             let bid = bid.to_string();
@@ -253,6 +346,40 @@ async fn get(app: Arc<App>, path: &str, parts: Vec<String>, q: &str, headers: He
         }
         _ => err(404, "not found"),
     }
+}
+
+/// Streams changes as Server-Sent Events (`text/event-stream`), checking every 500 ms for events after `since` (None = from now) and edited card texts (see `live::Watch::poll`), with a `: ping` comment every 15 s; a failed check ends the stream.
+fn events(home: PathBuf, since: Option<i64>) -> Response {
+    use futures_util::stream;
+    let state = (home, since, None::<live::Watch>, 0u32);
+    let s = stream::unfold(Some(state), |state| async move {
+        let (home, since, watch, tick) = state?;
+        if tick > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        let dir = home.clone();
+        let polled = tokio::task::spawn_blocking(move || -> Result<(live::Watch, String)> {
+            let db = ro(&dir)?;
+            let mut w = match watch {
+                Some(w) => w,
+                None => live::Watch::new(&db, since)?,
+            };
+            let text = live::sse_text(&w.poll(&db)?);
+            Ok((w, text))
+        })
+        .await;
+        let Ok(Ok((w, mut text))) = polled else { return None };
+        if tick % 30 == 29 {
+            text.push_str(": ping\n\n");
+        }
+        Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(text)), Some((home, since, Some(w), tick + 1))))
+    });
+    Response::builder()
+        .status(200)
+        .header("Content-Type", "text/event-stream")
+        .header("Cache-Control", "no-cache")
+        .body(Body::from_stream(s))
+        .expect("response")
 }
 
 /// Returns whether a language code looks like `xx`, `xxx` or `xx-YYYY` (letters, then an optional 2–4 letters/digits region).
@@ -338,6 +465,26 @@ async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     };
     let home = app.home.clone();
     let p: Vec<String> = parts;
+    if p.len() == 4 && p[0] == "api" && p[1] == "b" && p[3] == "background" {
+        if n as usize > MAX_BACKGROUND {
+            return err(413, "background image too large (10 MB at most)");
+        }
+        let name = unquote(req.headers().get("x-filename").and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BACKGROUND).await else { return err(413, "background image too large (10 MB at most)") };
+        let bid = p[2].clone();
+        return blocking(move || save_background(&home, &bid, &name, &bytes), true).await;
+    }
+    if p == ["api", "ops"] {
+        if n as usize > MAX_BODY {
+            return err(413, "body too large");
+        }
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(400, "body is not JSON") };
+        return match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(body)) => blocking(move || ops::batch(&home, body), true).await,
+            Ok(_) => err(400, "body must be an object"),
+            Err(_) => err(400, "body is not JSON"),
+        };
+    }
     if p.len() == 4 && p[0] == "api" && p[1] == "boards" && p[3] == "archive" {
         let bid = p[2].clone();
         let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(400, "body is not JSON") };

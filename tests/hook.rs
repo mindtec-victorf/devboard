@@ -94,8 +94,11 @@ fn hook_never_migrates() {
     assert!(conn_free);
     let (out, _, code, _) = run(&home, t.path(), &["hint", "--cwd", "/nowhere"], &[], "");
     assert_eq!((out.as_str(), code), ("", 0));
-    let repo = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(home.join("p/board.json")).unwrap()).unwrap()["repos"][0].as_str().unwrap().to_string();
-    std::fs::create_dir_all(&repo).ok();
+    let repo = t.path().canonicalize().unwrap().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let mut board: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(home.join("p/board.json")).unwrap()).unwrap();
+    board["repos"] = serde_json::json!([repo]);
+    std::fs::write(home.join("p/board.json"), board.to_string()).unwrap();
     let (out, _, code, _) = run(&home, t.path(), &["hook"], &[], &serde_json::json!({"hook_event_name": "SessionStart", "cwd": repo}).to_string());
     assert_eq!(code, 0);
     assert!(out.contains("Board p: 4 cards"), "{out}");
