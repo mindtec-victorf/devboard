@@ -100,3 +100,6 @@ All ops apply or none do. The answer is `{applied, seq, cards: {<id>: <card>}}`;
 (`op <n>: ...`), 409 (the card changed, or an agent holds it: send `"force": true` on a `move` to
 `done`) and 405 (read-only board). The ops are those of the `update` tool, plus an optional `etag` on
 each to refuse writing over a newer card.
+
+`POST /api/boards/<board>/group` (same `X-Board: 1` header) with `{"group": "Clients"}` puts the board in that group on the home
+page; `{"group": ""}` returns it to the automatic group (its repository folder).

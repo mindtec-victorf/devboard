@@ -124,3 +124,20 @@ def test_first_run_panel_creates_a_board(page_at: Callable[[str], Any], server: 
     pg.goto(server.rstrip("/") + "/#/")
     pg.wait_for_selector('.tile[data-board="cafe-novo"]')
     assert pg.locator(".welcome").count() == 0
+
+
+def test_home_manual_group(page_at: Callable[[str], Any], server: str) -> None:
+    """A right click on a board tile asks for its group: saving "Clientes" moves it under a Clientes heading (and the API row reports it); Automatic puts it back under its repository folder."""
+    pg = page_at("#/")
+    pg.click('.tile[data-board="docs-site"]', button="right")
+    pg.wait_for_selector("#veil.on .dialog.group")
+    pg.fill("#veil .dialog.group input", "Clientes")
+    pg.click('#veil .dialog.group .acts button >> nth=2')
+    pg.wait_for_function("() => [...document.querySelectorAll('.grp')].some((g) => g.textContent === 'Clientes')")
+    assert "Clientes" in pg.locator(".grp").all_inner_texts()
+    assert next(r for r in api(server, "/api/boards")[1] if r["id"] == "docs-site")["group_label"] == "Clientes"
+    pg.click('.tile[data-board="docs-site"]', button="right")
+    pg.wait_for_selector("#veil.on .dialog.group")
+    pg.locator("#veil .dialog.group .acts button").nth(1).click()
+    pg.wait_for_function("() => [...document.querySelectorAll('.grp')].every((g) => g.textContent !== 'Clientes')")
+    assert sorted(pg.locator(".grp").all_inner_texts()) == ["acme-checkout", "acme-docs"]

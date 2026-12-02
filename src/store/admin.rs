@@ -56,7 +56,29 @@ pub fn set_background(db: &mut Db, bid: &str, value: Value, by: &str) -> Result<
     Ok(meta)
 }
 
-/// Returns the home-screen rows of every board: id, kind, archived, title, cards, done (cards in the last column), group (first repo), group_name, group_label (first repo with `~`), counts per column, avg progress (rounded half to even), messages_open, requests_open and updated (newest card update, else the board's creation time); a board that fails to load becomes an error row without group_label and requests_open.
+/// Puts a board in the home-screen group `group` (trimmed; empty or None goes back to the automatic group, its first repository folder) by setting or removing `home_group` in its metadata, and logs a `home_group` board event with the value, in one transaction; fails with `NotFound` for an unknown board and with the `by` rule for a blank writer. Returns the new metadata.
+pub fn set_home_group(db: &mut Db, bid: &str, group: Option<&str>, by: &str) -> Result<Map<String, Value>> {
+    let by = check_by(by)?;
+    let b = crate::store::board::Board::open(&db.conn, &db.home, bid)?;
+    let mut meta = b.meta.clone();
+    let group = group.map(str::trim).filter(|g| !g.is_empty());
+    match group {
+        Some(g) => meta.insert("home_group".into(), json!(g)),
+        None => meta.remove("home_group"),
+    };
+    let text = dumps(&Value::Object(meta.clone()), Some(2), false) + "
+";
+    db.write(|ctx| {
+        ctx.tx.execute("UPDATE boards SET meta_json = ?1 WHERE id = ?2", rusqlite::params![text, bid]).map_err(sql_err)?;
+        let mut payload = Map::new();
+        payload.insert("home_group".into(), group.map(|g| json!(g)).unwrap_or(Value::Null));
+        crate::store::board::append_board_event(ctx, bid, "home_group", payload, &by)?;
+        Ok(())
+    })?;
+    Ok(meta)
+}
+
+/// Returns the home-screen rows of every board: id, kind, archived, title, cards, done (cards in the last column), group (first repo), group_name, group_label (first repo with `~`; all three are the board's `home_group` when one is set), counts per column, avg progress (rounded half to even), messages_open, requests_open and updated (newest card update, else the board's creation time); a board that fails to load becomes an error row without group_label and requests_open.
 pub fn overview(db: Option<&Db>) -> Result<Vec<Map<String, Value>>> {
     let mut out = Vec::new();
     let Some(d) = db else { return Ok(out) };
@@ -116,6 +138,11 @@ pub fn overview(db: Option<&Db>) -> Result<Vec<Map<String, Value>>> {
             repos.first().map(|r| json!(Path::new(r).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())).unwrap_or(Value::Null),
         );
         row.insert("group_label".into(), repos.first().map(|r| json!(tilde(r))).unwrap_or(Value::Null));
+        if let Some(g) = meta.get("home_group").filter(|g| g.as_str().is_some_and(|s| !s.is_empty())) {
+            for k in ["group", "group_name", "group_label"] {
+                row.insert(k.into(), g.clone());
+            }
+        }
         row.insert("counts".into(), Value::Object(counts));
         row.insert(
             "avg".into(),

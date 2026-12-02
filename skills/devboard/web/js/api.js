@@ -40,6 +40,20 @@ export async function createBoard(id, title) {
 }
 
 /**
+ * Puts a board in a home-screen group through `POST /api/boards/<id>/group`; null or empty goes back to the automatic group (its repository folder).
+ * @param {string} id board id
+ * @param {string|null} group group name
+ * @returns {Promise<object>} the board metadata
+ * @throws {{status: number, body: any}} when the server refuses it
+ */
+export async function setGroup(id, group) {
+  const r = await fetch(`/api/boards/${encodeURIComponent(id)}/group`, { method: "POST", headers: { "Content-Type": "application/json", "X-Board": "1" }, body: JSON.stringify({ group }) });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw { status: r.status, body };
+  return body;
+}
+
+/**
  * Uploads a file as an attachment of a card (on its source board).
  * @param {string} board board id
  * @param {string} card card id

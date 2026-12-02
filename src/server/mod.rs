@@ -489,7 +489,7 @@ async fn download(home: PathBuf, bid: String, cid: String, name: String, headers
     b.body(Body::from_stream(stream)).expect("response")
 }
 
-/// Serves POST routes: MCP at `/mcp`, board creation (`/api/boards` with {id, title}: 201 {id}), the archive switch and every card write, signed `human`; rollout and user boards answer 405.
+/// Serves POST routes: MCP at `/mcp`, board creation (`/api/boards` with {id, title}: 201 {id}), the home group (`/api/boards/<id>/group` with {group}: 200 with the metadata), the archive switch and every card write, signed `human`; rollout and user boards answer 405.
 async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     if parts == ["mcp"] {
         return mcp(req).await;
@@ -536,6 +536,23 @@ async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
             let mut db = Db::open_rw(&home)?;
             let b = crate::store::board::Board::init(&mut db, &id, &title, &[], None, &home)?;
             Ok((201, json!({"id": b.id})))
+        }, true)
+        .await;
+    }
+    if p.len() == 4 && p[0] == "api" && p[1] == "boards" && p[3] == "group" {
+        let bid = p[2].clone();
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(400, "body is not JSON") };
+        let group = match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(o)) => match o.get("group") {
+                Some(Value::String(s)) => Some(s.clone()),
+                None | Some(Value::Null) => None,
+                Some(_) => return err(400, "group must be text or null"),
+            },
+            _ => return err(400, "body must be an object"),
+        };
+        return blocking(move || {
+            let mut db = Db::open_rw(&home)?;
+            Ok((200, Value::Object(crate::store::admin::set_home_group(&mut db, &bid, group.as_deref(), "human")?)))
         }, true)
         .await;
     }
