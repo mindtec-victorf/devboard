@@ -1,9 +1,9 @@
 $ErrorActionPreference = "Stop"
 function Pick($value, $default) { if ($value) { $value } else { $default } }
-$Repo = Pick $env:DEVBOARD_REPO "https://github.com/mindtec-victorf/devboard"
+$Repo = Pick $env:DEVBOARD_REPO "https://github.com/mindtec-victorf/anyboard"
 $App  = Pick $env:DEVBOARD_APP  (Join-Path $env:LOCALAPPDATA "devboard\app")
 $Bin  = Pick $env:DEVBOARD_BIN  (Join-Path $env:LOCALAPPDATA "devboard\bin")
-$Releases = Pick $env:DEVBOARD_RELEASES "https://github.com/mindtec-victorf/devboard/releases/download"
+$Releases = Pick $env:DEVBOARD_RELEASES "https://github.com/mindtec-victorf/anyboard/releases/download"
 
 New-Item -ItemType Directory -Force -Path (Split-Path $App) | Out-Null
 if ($env:DEVBOARD_SRC) {
@@ -40,7 +40,7 @@ if ($env:DEVBOARD_BINARY) {
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "devboard: could not download $asset (a private repository needs the GitHub CLI, gh, logged in)" }
     $dl = "$exe.download"
     if (Test-Path $dl) { Remove-Item -Recurse -Force $dl }
-    gh release download "v$version" -R mindtec-victorf/devboard -p $asset -D $dl
+    gh release download "v$version" -R mindtec-victorf/anyboard -p $asset -D $dl
     if ($LASTEXITCODE -ne 0) { throw "devboard: could not download $asset" }
     Move-Item (Join-Path $dl $asset) $part -Force
     Remove-Item -Recurse -Force $dl

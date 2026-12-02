@@ -48,7 +48,7 @@ function renderTop() {
   const onBoard = S.route.name !== "home" && S.data;
   const title = S.route.name === "foryou" ? t("home.for_you") : S.data?.board?.title || board();
   $("#top").replaceChildren(...[
-    h("button.logo", { "aria-label": t("top.home"), onclick: () => go("#/") }, "db"),
+    h("button.logo", { "aria-label": t("top.home"), onclick: () => go("#/") }, h("img", { src: "/favicon.svg", alt: "" })),
     onBoard ? h("button.pill", { "aria-label": t("top.switch"), onclick: () => go("#/") }, icon("board"), title, h("span.chev", {}, icon("chev"))) : h("span.pill", {}, icon("board"), t("home.title")),
     onBoard && S.data.kind === "board" ? h("button.pill", { onclick: () => togglePicker(board(), S.data.board.background, () => { closePicker(); refresh(); }) }, icon("img"), t("bg.title")) : null,
     onBoard ? h("div.icons", { role: "group", "aria-label": t("top.view") },

@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-REPO="${DEVBOARD_REPO:-https://github.com/mindtec-victorf/devboard}"
+REPO="${DEVBOARD_REPO:-https://github.com/mindtec-victorf/anyboard}"
 APP="${DEVBOARD_APP:-$HOME/.local/share/devboard}"
 BIN="${DEVBOARD_BIN:-$HOME/.local/bin}"
 

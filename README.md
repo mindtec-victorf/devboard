@@ -1,25 +1,24 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
-    <img src="docs/brand/logo.svg" alt="devboard" width="420">
-  </picture>
+  <img src="docs/media/logo.svg" width="112" alt="AnyBoard logo">
 </p>
+
+<h1 align="center">AnyBoard</h1>
 
 <p align="center"><strong>A local Kanban board that your AI agents keep up to date.</strong></p>
 <p align="center">They track the work. You see it at a glance, drag cards and leave them messages.</p>
 
 <p align="center">
-  <a href="https://github.com/mindtec-victorf/devboard/actions/workflows/tests.yml"><img src="https://github.com/mindtec-victorf/devboard/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <a href="https://github.com/mindtec-victorf/anyboard/actions/workflows/tests.yml"><img src="https://github.com/mindtec-victorf/anyboard/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" alt="macOS, Linux, Windows">
   <img src="https://img.shields.io/badge/single%20binary-Rust-orange" alt="Single binary, written in Rust">
 </p>
 
-![devboard: a board with glass columns over a landscape, cards with status pills and the agent working on one](docs/screenshots/board.png)
+![AnyBoard: a board with glass columns over a landscape, cards with status pills and the agent working on one](docs/screenshots/board.png)
 
 ---
 
-> **devboard** gives every project a board of cards with checklists, history, attachments and
+> **AnyBoard** (the `devboard` command) gives every project a board of cards with checklists, history, attachments and
 > messages. Agents update it from the command line; you use it in the browser.
 
 ## Why
@@ -60,7 +59,7 @@ devboard replaces that with a board:
 **Claude Code** (recommended, includes the session-start reminder):
 
 ```
-/plugin marketplace add mindtec-victorf/devboard
+/plugin marketplace add mindtec-victorf/anyboard
 /plugin install devboard@devboard
 ```
 
@@ -68,12 +67,12 @@ devboard replaces that with a board:
 
 ```bash
 # macOS and Linux
-curl -fsSL https://raw.githubusercontent.com/mindtec-victorf/devboard/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mindtec-victorf/anyboard/main/install.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/mindtec-victorf/devboard/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/mindtec-victorf/anyboard/main/install.ps1 | iex
 ```
 
 The installer puts a `devboard` command on your `PATH` and sets up the agents it finds.
@@ -323,7 +322,7 @@ Put it in `~/.devboard/rollouts/<name>/STATUS.json`, or run `devboard link-rollo
 ## Development
 
 ```bash
-git clone https://github.com/mindtec-victorf/devboard && cd devboard
+git clone https://github.com/mindtec-victorf/anyboard && cd devboard
 cargo test                                # unit, golden (output identical to 0.7), migration, hook and server tests
 bash tests/launcher.sh                    # the plugin launcher and the Python entry point
 python3 tests/golden/record.py <case>     # record a golden case against devboard 0.7.0 (git tag v0.7.0)

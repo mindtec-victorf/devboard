@@ -1,6 +1,9 @@
 # Changelog
 
 ## 1.2.0
+- **devboard is now AnyBoard**, part of the Any* family: new logo, the page, the app and the README carry the new
+  name, and the repository moved to `mindtec-victorf/anyboard` (the old address redirects). Nothing you type changes:
+  the command is still `devboard`, with the same variables, data folder and plugin name.
 - **Desktop app.** devboard in its own window for Windows, macOS and Linux (Tauri 2), with installers on the release
   page. It reads the same data folder as the CLI, lives in the tray (closing hides it, a click brings it back, a
   second launch focuses it), can start with the system, and opens links to other sites in your browser.
