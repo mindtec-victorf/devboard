@@ -72,7 +72,7 @@ def test_for_you_deliver_claimed_asks(page_at: Callable[[str], Any], home: Any) 
     cli(env, "claim", "4", "--board", "checkout", "--as", "codex-tests")
     pg = page_at("#/for-you")
     def drop() -> None:
-        """Drags the card onto Done; tries once more when no dialog shows within 5 s (the drop landed off target)."""
+        """Drags card checkout:4 onto Done and waits up to 5 s for the delivery dialog, dragging a second time when it does not show."""
         for _ in range(2):
             drag(pg, '.c[data-id="checkout:4"]', '.col[data-col="done"] .cards')
             try:
