@@ -191,6 +191,8 @@ pub enum Cmd {
     Version { #[command(flatten)] c: Common },
     #[command(about = "serve the page on 127.0.0.1")]
     Serve { #[command(flatten)] c: Common, #[arg(long, default_value_t = 8765)] port: u16, #[arg(long, help = "open the browser")] open: bool },
+    #[command(about = "MCP server on stdin/stdout: the board commands as tools for agents and apps")]
+    Mcp { #[command(flatten)] c: Common },
     #[command(about = "SessionStart hook entry point (reads the hook JSON on stdin)")]
     Hook { #[command(flatten)] c: Common },
     #[command(about = "one line about the board of this folder (prints nothing when there is none)")]
@@ -210,6 +212,14 @@ pub fn parse() -> Cli {
     let cmd = Cli::command().infer_long_args(true).mut_subcommands(|s| s.infer_long_args(true));
     let matches = cmd.get_matches();
     Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
+}
+
+/// Parses `args` (without the program name) as the command line would be, with the same abbreviated long flags; help and usage errors come back as `BoardError::Usage` with clap's text instead of exiting.
+pub fn parse_from(args: &[String]) -> crate::error::Result<Cli> {
+    use clap::{CommandFactory, FromArgMatches};
+    let cmd = Cli::command().infer_long_args(true).mut_subcommands(|s| s.infer_long_args(true));
+    let m = cmd.try_get_matches_from(std::iter::once("devboard".to_string()).chain(args.iter().cloned())).map_err(|e| crate::error::BoardError::Usage(e.to_string().trim().to_string()))?;
+    Cli::from_arg_matches(&m).map_err(|e| crate::error::BoardError::Usage(e.to_string().trim().to_string()))
 }
 
 /// Returns the default writer name: `DEVBOARD_AGENT` when non-empty, else `BOARD_ACTOR` when non-empty, else `agent`.

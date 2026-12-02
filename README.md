@@ -197,6 +197,18 @@ The home screen lists every board you have, grouped by repository:
 
 Running `setup-agent` again updates the instructions in place.
 
+### MCP and HTTP API
+
+Any app that takes MCP servers gets the board as twelve tools (`summary`, `show`, `update`, `ask`, `claim`, ...):
+
+```bash
+claude mcp add anyboard -- devboard mcp                                    # stdio
+claude mcp add --transport http anyboard http://127.0.0.1:8765/mcp         # while the page or the app runs
+```
+
+Scripts and services use the HTTP API: `GET /api/boards`, `GET /api/b/<board>`, `POST /api/ops` and a live
+`GET /api/events` stream. Both are described in [docs/api.md](docs/api.md).
+
 ## Reference
 
 <details>
