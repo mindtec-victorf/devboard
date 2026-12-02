@@ -49,6 +49,7 @@ svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .addf input{width:100%;border:0;border-radius:8px;padding:9px 10px;background:var(--card);box-shadow:var(--sh);outline:0}
 .cards{padding:4px 8px 8px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:24px}
 .c{background:var(--card);border-radius:10px;padding:12px 12px 10px;box-shadow:var(--sh);cursor:pointer;transition:box-shadow .15s,transform .15s var(--ease);display:block;width:100%;text-align:left}
+.board.big .c{content-visibility:auto;contain-intrinsic-size:auto 120px}
 .c:hover{box-shadow:inset 0 0 0 2px #388bff,var(--sh);transform:translateY(-2px)}
 .c:active{transform:scale(.985)}
 .c.sel,.c:focus-visible{box-shadow:inset 0 0 0 2px var(--focus),var(--sh);outline:0}
