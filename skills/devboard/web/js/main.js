@@ -10,7 +10,7 @@ import { openPalette } from "./palette.js";
 import { applyBackground, closePicker, loadBuiltins, togglePicker } from "./picker.js";
 import { go, onRoute } from "./router.js";
 import { renderTable } from "./table.js";
-import { h, icon, modal, swap, toast } from "./ui.js";
+import { h, icon, modal, toast } from "./ui.js";
 
 const S = {
   route: { name: "home" },
@@ -92,7 +92,7 @@ async function fetchRoute() {
 }
 
 /**
- * Renders the current view into `#view`, keeping the focused field and its caret and, when redrawing the same view, the scroll of the board, its columns, the table and the home; `enter` animates the columns, rows or tiles in, inside a View Transition.
+ * Renders the current view into `#view` at once, keeping the focused field and its caret and, when redrawing the same view, the scroll of the board, its columns, the table and the home; `enter` makes the columns, rows or tiles rise in one after another (the top bar and the background stay still).
  * @param {boolean} [enter]
  * @returns {Promise<void>}
  */
@@ -127,8 +127,7 @@ async function draw(enter) {
     $("#view").dataset.route = location.hash || "#/";
     $("#view").dataset.draws = String(Number($("#view").dataset.draws || 0) + 1);
   };
-  if (enter) await swap(put);
-  else put();
+  put();
   if (focus) {
     const el = document.getElementById(focus);
     if (el && el !== document.activeElement) {
@@ -240,14 +239,11 @@ function openCard(id) {
 }
 
 /**
- * Opens a home tile: its tile grows into the board (one shared element in a View Transition).
+ * Opens the board of a home tile (For you for its own tile).
  * @param {object} row home row
- * @param {HTMLElement} tile
  * @returns {void}
  */
-function openTile(row, tile) {
-  tile.style.viewTransitionName = "hero";
-  S.heroFrom = true;
+function openTile(row) {
   go(row.kind === "user" ? "#/for-you" : `#/b/${encodeURIComponent(row.id)}`);
 }
 
@@ -275,15 +271,7 @@ async function show(r) {
     return;
   }
   S.rendered = key;
-  if (changed && S.heroFrom) {
-    S.heroFrom = false;
-    await swap(() => {
-      draw();
-      document.querySelector(".tile[style*='hero']")?.style.removeProperty("view-transition-name");
-      $("#board,#table")?.style.setProperty("view-transition-name", "hero");
-    });
-    setTimeout(() => $("#board,#table")?.style.removeProperty("view-transition-name"), 600);
-  } else await draw(changed);
+  await draw(changed);
   if (r.card) {
     S.sel = r.card;
     await openDrawer(board(), r.card, { readonly: !!S.data.readonly && S.data.kind !== "user", onClose: () => go({ ...S.route, card: undefined }), onChanged: refresh }).catch(() => {

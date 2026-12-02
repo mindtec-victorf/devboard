@@ -22,7 +22,7 @@ export async function loadHome() {
 /**
  * Renders the home: a greeting with what waits for the person and how many agents work, the For you tile first, then the boards grouped by their first repository folder (named by its last folder name, or by the whole path when two groups share that name; "Other" without one), rollouts in their own group, and archived boards behind "Show archived (n)". Each tile shows its background, title, counts and badges (agents working, for you, read only).
  * @param {{rows: object[], claims: Object<string, number>, bgs: Object<string, object>}} d
- * @param {{showArchived: boolean, toggleArchived: () => void, open: (row: object, tile: HTMLElement) => void}} o
+ * @param {{showArchived: boolean, toggleArchived: () => void, open: (row: object) => void}} o
  * @returns {HTMLElement}
  */
 export function renderHome(d, o) {
@@ -65,7 +65,7 @@ function tile(r, d, o) {
   else if (d.claims[r.id]) tag = t("home.agents", { n: d.claims[r.id] });
   else if (r.requests_open) tag = t("home.for_you_n", { n: r.requests_open });
   const sub = fy ? t("home.fy_sub") : [t("home.n_cards", { n: r.cards ?? 0 }), r.counts?.doing ? t("home.doing", { n: r.counts.doing }) : null, r.updated ? t("home.updated", { when: ago(r.updated) }) : null].filter(Boolean).join(" · ");
-  const el = h("button.tile", { class: [fy ? "fy" : "", r.archived ? "arch" : ""].join(" "), dataset: { board: r.id }, style: fy ? null : `background-image:${backgroundCss(d.bgs[r.id], r.id, 600)}`, onclick: () => o.open(r, el) },
+  const el = h("button.tile", { class: [fy ? "fy" : "", r.archived ? "arch" : ""].join(" "), dataset: { board: r.id }, style: fy ? null : `background-image:${backgroundCss(d.bgs[r.id], r.id, 600)}`, onclick: () => o.open(r) },
     tag ? h("span.tag", {}, tag) : null, h("div.in", {}, h("b", {}, r.title || r.id), h("small", {}, sub)));
   return el;
 }

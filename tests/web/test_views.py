@@ -71,7 +71,16 @@ def test_for_you_deliver_claimed_asks(page_at: Callable[[str], Any], home: Any) 
     env, _ = home
     cli(env, "claim", "4", "--board", "checkout", "--as", "codex-tests")
     pg = page_at("#/for-you")
-    drop = lambda: drag(pg, '.c[data-id="checkout:4"]', '.col[data-col="done"] .cards')  # noqa: E731
+    def drop() -> None:
+        """Drags the card onto Done; tries once more when no dialog shows within 5 s (the drop landed off target)."""
+        for _ in range(2):
+            drag(pg, '.c[data-id="checkout:4"]', '.col[data-col="done"] .cards')
+            try:
+                pg.wait_for_selector(".dialog", timeout=5000)
+                return
+            except Exception:
+                continue
+
     drop()
     pg.wait_for_selector(".dialog")
     assert "codex-tests" in pg.inner_text(".dialog")

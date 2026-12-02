@@ -134,19 +134,6 @@ export async function confirmDialog(title, body, yes) {
 }
 
 /**
- * Runs a DOM change inside a View Transition when the browser has them and motion is allowed, else at once.
- * @param {() => void} fn
- * @returns {Promise<void>}
- */
-export async function swap(fn) {
-  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    fn();
-    return;
-  }
-  await document.startViewTransition(fn).finished.catch(() => {});
-}
-
-/**
  * Returns the status pill of a card, the most urgent first: held by an agent → Working; an open request or for the person → Waiting for you; waiting → Waiting; blocked → Blocked; final touches → its %; started → Started; done → Done; else To do.
  * @param {object} c card view
  * @returns {{cls: string, text: string}}
