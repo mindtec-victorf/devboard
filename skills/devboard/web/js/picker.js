@@ -49,7 +49,7 @@ export function backgroundCss(bg, board, width) {
 }
 
 /**
- * Shows a board's background full screen, crossfading over 600 ms: an image once it has loaded (with the photographer's credit for a built-in photo), its gradient alone when the image cannot load, a gradient at once. Asking for the background already shown does nothing.
+ * Shows a board's background full screen, crossfading over 600 ms: an image once it has loaded (with the photographer's credit for a built-in photo, or a link to Pexels when the photographer is unknown), its gradient alone when the image cannot load, a gradient at once. Asking for the background already shown does nothing.
  * @param {{kind: string, id: string}|undefined} bg
  * @param {string} board
  * @returns {Promise<void>}
@@ -66,7 +66,8 @@ export async function applyBackground(bg, board) {
     b.style.opacity = "1";
     document.getElementById(front).style.opacity = "0";
     front = back;
-    credit.replaceChildren(...(by ? [t("bg.credit", { by: by.by }), " · ", h("a", { href: by.url, target: "_blank", rel: "noopener" }, "Pexels")] : []));
+    const link = by && h("a", { href: by.url, target: "_blank", rel: "noopener" }, "Pexels");
+    credit.replaceChildren(...(!by ? [] : by.by === "Pexels" ? [t("bg.credit_site"), link] : [t("bg.credit", { by: by.by }), " · ", link]));
   };
   const url = /^url\("([^"]*)"\)/.exec(css)?.[1];
   if (!url) return show(css);

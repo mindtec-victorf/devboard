@@ -52,7 +52,7 @@ export function icon(name) {
 }
 
 /**
- * Returns the brand icon of an agent (from its name's first word, as `claude-main` → Claude) or a generic bot icon.
+ * Returns the brand icon of an agent in its brand colour, or in the text colour when the brand colour is near black (from its name's first word, as `claude-main` → Claude) or a generic bot icon.
  * @param {string} agent
  * @returns {SVGElement}
  */
@@ -66,6 +66,8 @@ export function agentIcon(agent) {
   s.setAttribute("aria-hidden", "true");
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
   p.setAttribute("d", known.path);
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(known.hex.slice(i, i + 2), 16));
+  if (0.2126 * r + 0.7152 * g + 0.0722 * b > 60) p.setAttribute("fill", `#${known.hex}`);
   s.append(p);
   return s;
 }

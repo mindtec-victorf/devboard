@@ -20,7 +20,7 @@ export async function loadHome() {
 }
 
 /**
- * Renders the home: a greeting with what waits for the person and how many agents work, the For you tile first, then the boards grouped by their first repository folder ("Other" without one), rollouts in their own group, and archived boards behind "Show archived (n)". Each tile shows its background, title, counts and badges (agents working, for you, read only).
+ * Renders the home: a greeting with what waits for the person and how many agents work, the For you tile first, then the boards grouped by their first repository folder (named by its last folder name, or by the whole path when two groups share that name; "Other" without one), rollouts in their own group, and archived boards behind "Show archived (n)". Each tile shows its background, title, counts and badges (agents working, for you, read only).
  * @param {{rows: object[], claims: Object<string, number>, bgs: Object<string, object>}} d
  * @param {{showArchived: boolean, toggleArchived: () => void, open: (row: object, tile: HTMLElement) => void}} o
  * @returns {HTMLElement}
@@ -39,12 +39,14 @@ export function renderHome(d, o) {
     groups.get(g).push(r);
   }
   const keys = [...groups.keys()].sort((a, b) => (a === t("home.rollouts")) - (b === t("home.rollouts")) || (a === t("home.other")) - (b === t("home.other")) || a.localeCompare(b));
+  const last = (g) => g.split(/[\\/]/).filter(Boolean).pop() || g;
+  const name = (g) => (keys.filter((k) => last(k) === last(g)).length > 1 ? g : last(g));
   const archived = boards.filter((r) => r.archived).length;
   return h("section.home", { id: "home" },
     h("div.hero", {}, h("h2", {}, t(hour < 12 ? "home.morning" : hour < 18 ? "home.afternoon" : "home.evening")),
       h("p", {}, t("home.summary", { waiting: user?.cards || 0, agents: working, boards: busy }))),
     h("div.tiles", {}, tile({ id: "user", kind: "user", title: t("home.for_you"), cards: user?.cards || 0, requests_open: user?.requests_open || 0 }, d, o)),
-    keys.map((g) => [h("div.grp", {}, g), h("div.tiles", {}, groups.get(g).map((r) => tile(r, d, o)))]),
+    keys.map((g) => [h("div.grp", { title: g }, name(g)), h("div.tiles", {}, groups.get(g).map((r) => tile(r, d, o)))]),
     archived ? h("button.showarch", { onclick: o.toggleArchived }, o.showArchived ? t("home.hide_archived") : t("home.show_archived", { n: archived })) : null);
 }
 

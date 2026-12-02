@@ -83,3 +83,17 @@ def test_for_you_deliver_claimed_asks(page_at: Callable[[str], Any], home: Any) 
     pg.wait_for_function("() => !document.querySelector('.c[data-id=\"checkout:4\"]')")
     c = api(page_at.base, "/api/b/checkout/cards/4")[1]
     assert c["column"] == "done" and c["claimed_by"] is None
+
+
+def test_home_group_names(page_at: Callable[[str], Any], home: Any) -> None:
+    """Home groups are named by the repository folder's last name, and by the whole path when two groups share that name."""
+    pg = page_at("#/")
+    assert sorted(pg.locator(".grp").all_inner_texts()) == ["acme-checkout", "acme-docs"]
+    env, tmp = home
+    (tmp / "other" / "acme-docs").mkdir(parents=True)
+    cli(env, "init", "docs-2", "--title", "Docs again", "--repo", str(tmp / "other" / "acme-docs"))
+    pg.reload()
+    pg.wait_for_selector('.tile[data-board="docs-2"]')
+    names = pg.locator(".grp").all_inner_texts()
+    assert "acme-checkout" in names
+    assert len([n for n in names if n.endswith("acme-docs")]) == 2 and all(n != "acme-docs" for n in names if n.endswith("acme-docs"))
