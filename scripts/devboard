@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
-VERSION=1.0.0
-SHA256_x86_64_unknown_linux_musl=d64bcb77ed502959e92335bc1fcc5dcc47a5eecad9f4cda30cfc1d8769ea4749
-SHA256_aarch64_unknown_linux_musl=32f5b78e5c9c26cb4248c29afa5e8db008984a480f759cc0b0a082fcc28c06cb
-SHA256_x86_64_apple_darwin=
-SHA256_aarch64_apple_darwin=
-SHA256_x86_64_pc_windows_msvc=1d0189005d3a600b3e901bb816b77acdb19127e1a15cfe1e15ad264627e18972
+VERSION=1.1.0
+SHA256_x86_64_unknown_linux_musl=37e7f083c39abb49d79103b3a6fdc1d3cc6379a5f03d1437ae9f68d4133eed56
+SHA256_aarch64_unknown_linux_musl=396a2d3511befee4bcf61dd282aabfde01f82a8cf40b8cbbacf607b7c2118c36
+SHA256_x86_64_apple_darwin=9f2ec72e591a93a4a0fa1433d24a316e7aadb88a13898e2bdbc6c36714278b45
+SHA256_aarch64_apple_darwin=66ad9f04cbf473fbbf6f67ee8b79b05bb2c3a66e4d9280a4ab8b932e3fb32ab4
+SHA256_x86_64_pc_windows_msvc=9f899fbb0b997182c76c7c8fe1c1b31ed60fabaa67d76dd2e22773fc20135788
 RELEASES="${DEVBOARD_RELEASES:-https://github.com/mindtec-victorf/devboard/releases/download}"
 
 self=$(readlink -f "$0" 2>/dev/null || echo "$0")
