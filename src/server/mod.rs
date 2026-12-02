@@ -487,7 +487,7 @@ async fn download(home: PathBuf, bid: String, cid: String, name: String, headers
     b.body(Body::from_stream(stream)).expect("response")
 }
 
-/// Serves POST routes: the archive switch and every card write, signed `human`; rollout and user boards answer 405.
+/// Serves POST routes: MCP at `/mcp`, board creation (`/api/boards` with {id, title}: 201 {id}), the archive switch and every card write, signed `human`; rollout and user boards answer 405.
 async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     if parts == ["mcp"] {
         return mcp(req).await;
@@ -521,6 +521,21 @@ async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
             Ok(_) => err(400, "body must be an object"),
             Err(_) => err(400, "body is not JSON"),
         };
+    }
+    if p == ["api", "boards"] {
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), MAX_BODY).await else { return err(400, "body is not JSON") };
+        let Ok(Value::Object(o)) = serde_json::from_slice::<Value>(&bytes) else { return err(400, "body must be an object") };
+        let text = |k: &str| o.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
+        let (id, title) = (text("id"), text("title"));
+        if id.is_empty() || title.is_empty() {
+            return err(400, "id and title are required");
+        }
+        return blocking(move || {
+            let mut db = Db::open_rw(&home)?;
+            let b = crate::store::board::Board::init(&mut db, &id, &title, &[], None, &home)?;
+            Ok((201, json!({"id": b.id})))
+        }, true)
+        .await;
     }
     if p.len() == 4 && p[0] == "api" && p[1] == "boards" && p[3] == "archive" {
         let bid = p[2].clone();
