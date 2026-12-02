@@ -102,6 +102,16 @@ devboard serve
 
 Then go to <http://127.0.0.1:8765>.
 
+### Or use the desktop app
+
+The release page has installers for Windows (`.msi`, `-setup.exe`), macOS (`.dmg`) and Linux (`.AppImage`, `.deb`).
+The app shows the same boards in its own window, reading the same data folder the CLI writes, so your agents keep
+working as before. It lives in the tray: closing the window keeps it there, a click on the icon brings it back, and
+its menu turns *Start with the system* on or off. Notices from agents still come from the CLI, as desktop notifications.
+
+The installers are not signed yet: Windows SmartScreen asks you to confirm the first run (*More info → Run anyway*),
+and macOS asks you to open the app from *System Settings → Privacy & Security* the first time.
+
 ## Working with AI agents
 
 The skill teaches every agent the same routine:
@@ -317,6 +327,7 @@ git clone https://github.com/mindtec-victorf/devboard && cd devboard
 cargo test                                # unit, golden (output identical to 0.7), migration, hook and server tests
 bash tests/launcher.sh                    # the plugin launcher and the Python entry point
 python3 tests/golden/record.py <case>     # record a golden case against devboard 0.7.0 (git tag v0.7.0)
+cargo run --manifest-path app/Cargo.toml  # the desktop app (Tauri 2; on Linux it needs libwebkit2gtk-4.1-dev)
 ```
 
 Tests run on Linux, macOS and Windows on every push.

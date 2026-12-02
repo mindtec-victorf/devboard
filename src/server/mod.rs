@@ -233,8 +233,22 @@ pub fn serve(home: PathBuf, port: u16, open: bool) -> Result<()> {
     })
 }
 
+/// Serves the page and the JSON API for the data root `home` on a free port of 127.0.0.1 from a thread of its own, for an app that embeds the board: returns the port once it listens, and the server runs until the process ends. Fails when no runtime can start or no port can be bound.
+pub fn spawn(home: PathBuf) -> Result<u16> {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let listener = rt.block_on(tokio::net::TcpListener::bind(("127.0.0.1", 0)))?;
+    let port = listener.local_addr()?.port();
+    std::thread::spawn(move || {
+        rt.block_on(async move {
+            let app = Router::new().fallback(handle).with_state(Arc::new(App { home, port }));
+            let _ = axum::serve(listener, app).await;
+        })
+    });
+    Ok(port)
+}
+
 /// Opens a URL in the default browser without waiting (xdg-open, open, or cmd start).
-fn open_browser(url: &str) {
+pub fn open_browser(url: &str) {
     let mut c = if cfg!(windows) {
         let mut c = std::process::Command::new("cmd");
         c.args(["/c", "start", "", url]);

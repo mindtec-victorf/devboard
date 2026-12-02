@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+- **Desktop app.** devboard in its own window for Windows, macOS and Linux (Tauri 2), with installers on the release
+  page. It reads the same data folder as the CLI, lives in the tray (closing hides it, a click brings it back, a
+  second launch focuses it), can start with the system, and opens links to other sites in your browser.
+- `devboard::server::spawn` serves the board on a free port from a thread of its own, for apps that embed it.
+
 ## 1.1.0
 - **A new page.** Glass columns over a landscape, compact cards with a status pill, a card drawer (General,
   Messages, Files, History), a sortable table, a home grouped by project folder and the For you board. Light and dark
