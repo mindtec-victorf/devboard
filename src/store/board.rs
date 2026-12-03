@@ -262,7 +262,7 @@ impl Board {
         })?;
         if data.get("assignee").and_then(Value::as_str) == Some("user") {
             let t = data.get("title").and_then(Value::as_str).unwrap_or("");
-            crate::notify::tell_user(&self.notice_title(), cid, t, None, &by);
+            crate::notify::tell_user(&self.notice_title(), &self.id, cid, t, None, &by);
         }
         self.view(&db.conn, cid)
     }
@@ -317,7 +317,7 @@ impl Board {
         let view = self.view(&db.conn, cid)?;
         if diff.get("assignee").and_then(|p| p.get(1)).and_then(Value::as_str) == Some("user") {
             let t = view.get("title").and_then(Value::as_str).unwrap_or("").to_string();
-            crate::notify::tell_user(&self.notice_title(), cid, &t, note.as_deref(), &by);
+            crate::notify::tell_user(&self.notice_title(), &self.id, cid, &t, note.as_deref(), &by);
         }
         Ok((view, diff))
     }

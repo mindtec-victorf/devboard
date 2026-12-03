@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- **The notice opens the card.** On Windows, with the desktop app installed, AnyBoard itself shows the notice when
+  an agent hands you a card (its name and logo, an Open card button) and starts in the tray if it was closed;
+  a click opens that card in the app. Without the app the notice works as before. `DEVBOARD_APP` points to
+  another copy of the app.
+
 ## 1.4.0
 - **Backup in git.** `devboard backup --to <folder>` writes the boards as text into a git folder and commits
   (and pushes, with a remote); the page and the desktop app repeat it within a minute of any change.
