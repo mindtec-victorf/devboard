@@ -64,7 +64,7 @@ pub fn hint_line(bid: &str, cs: &[Map<String, Value>], cwd: &Path) -> String {
     s
 }
 
-/// Returns {key: line} of what an agent working in `cwd` should hear about, in card order (only cards whose projections show an open message to the agent or an answered request have their history read): cards assigned to it (`a:<card>:<assignee>`), open messages from people (`m:<card>:<n>`) and the person's answers to agents' requests (`r:<card>:<n>`); keys are stable so each fact is told once.
+/// Returns {key: line} of what an agent working in `cwd` should hear about, in card order (only cards whose projections show an open message to the agent or an answered request have their history read): cards assigned to it (`a:<card>:<assignee>`), open messages from people (`m:<card>:<n>`; `m:<card>:<n>:<answers>` with the last answer when the person reopened the message by answering in its thread) and the person's answers to agents' requests (`r:<card>:<n>`); keys are stable so each fact is told once.
 fn news(db: &Db, b: &Board, cs: &[Map<String, Value>], cwd: &Path) -> crate::error::Result<Vec<(String, String)>> {
     let agent = std::env::var("DEVBOARD_AGENT").ok().filter(|a| !a.is_empty());
     let mut st = db
@@ -90,7 +90,13 @@ fn news(db: &Db, b: &Board, cs: &[Map<String, Value>], cwd: &Path) -> crate::err
             let text = m.get("text").map(crate::cli::fmt::py_str).unwrap_or_default();
             let open = m.get("open").and_then(Value::as_bool).unwrap_or(false);
             match m.get("to").and_then(Value::as_str) {
-                Some("agent") if open => out.push((format!("m:{id}:{n}"), format!("{id}#{n} {by} asks the agent: {text}"))),
+                Some("agent") if open => match m.get("replies").and_then(Value::as_array).filter(|r| !r.is_empty()) {
+                    Some(r) => {
+                        let last = r.last().and_then(|x| x.get("text")).map(crate::cli::fmt::py_str).unwrap_or_default();
+                        out.push((format!("m:{id}:{n}:{}", r.len()), format!("{id}#{n} the user replied on {by}'s message (\"{text}\"): {last}")));
+                    }
+                    None => out.push((format!("m:{id}:{n}"), format!("{id}#{n} {by} asks the agent: {text}"))),
+                },
                 Some("user") if !open => {
                     let reply = m.get("reply").and_then(|r| r.get("text")).map(crate::cli::fmt::py_str).unwrap_or_default();
                     out.push((format!("r:{id}:{n}"), format!("{id}#{n} the user answered {by}'s request (\"{text}\"): {reply}")));
