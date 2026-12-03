@@ -26,6 +26,20 @@ export async function ops(board, list) {
 }
 
 /**
+ * Opens a terminal with the agent on a card through `POST /api/b/<board>/cards/<card>/agent`, in the board's repository folder.
+ * @param {string} board board id
+ * @param {string} card card id
+ * @returns {Promise<{dir: string, prompt: string}>}
+ * @throws {{status: number, body: any}} 409 when the board has no repository folder here, 500 when no terminal starts
+ */
+export async function sendToAgent(board, card) {
+  const r = await fetch(`/api/b/${encodeURIComponent(board)}/cards/${encodeURIComponent(card)}/agent`, { method: "POST", headers: { "X-Board": "1" } });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw { status: r.status, body };
+  return body;
+}
+
+/**
  * Creates a board through `POST /api/boards`.
  * @param {string} id board id (lowercase letters, digits and `-`)
  * @param {string} title board title

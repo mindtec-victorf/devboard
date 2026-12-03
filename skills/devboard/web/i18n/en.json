@@ -1,4 +1,7 @@
 {
+ "agent.no_folder": "This board has no repository folder on this computer",
+ "agent.opened": "Agent opened in a terminal at {dir}",
+ "agent.send": "Send to an agent",
  "ask.about": "About: “{text}”",
  "ask.agent": "Agent:",
  "ask.empty": "Write the message before sending.",

@@ -1,4 +1,7 @@
 {
+ "agent.no_folder": "Este quadro não tem pasta de repositório neste computador",
+ "agent.opened": "Agente aberto num terminal em {dir}",
+ "agent.send": "Mandar para um agente",
  "ask.about": "Sobre: “{text}”",
  "ask.agent": "IA:",
  "ask.empty": "Escreva o recado antes de enviar.",

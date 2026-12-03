@@ -77,3 +77,18 @@ def test_not_now_hides_request(page_at: Callable[[str], Any]) -> None:
     pg.click("#drawer .qa button:has-text('Not now')")
     assert pg.locator("#answer").count() == 0
     assert api(page_at.base, "/api/b/checkout/cards/4")[1]["requests_open"] == 1
+
+def test_send_to_agent_posts_the_card(page_at: Callable[[str], Any]) -> None:
+    """The robot button in the drawer header asks the server for a terminal with the agent on the open card and says where it opened; the request is intercepted, so no terminal starts."""
+    pg = page_at("#/b/checkout/c/3")
+    seen: list[str] = []
+
+    def fake(route: Any) -> None:
+        seen.append(route.request.url)
+        route.fulfill(status=202, content_type="application/json", body='{"dir": "/w/acme", "prompt": "x"}')
+
+    pg.route("**/agent", fake)
+    pg.wait_for_selector("#drawer.on #to-agent")
+    pg.click("#to-agent")
+    pg.wait_for_function("() => document.getElementById('toast').textContent.includes('/w/acme')")
+    assert seen and seen[0].endswith("/api/b/checkout/cards/3/agent")
