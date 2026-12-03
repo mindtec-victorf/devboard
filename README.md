@@ -250,6 +250,7 @@ Every command has `--help`. Exit codes: `0` ok, `1` problems found, `2` usage er
 | `DEVBOARD_TEMPLATE` | `stages` | Template used by `init` |
 | `DEVBOARD_ROLLOUTS` | `~/.devboard/rollouts` | Folders scanned for rollout ledgers |
 | `DEVBOARD_NOTIFY` | `1` | `0` turns off the desktop notice when an agent hands you something |
+| `DEVBOARD_APP` | `%LOCALAPPDATA%\AnyBoard\devboard-app.exe` | Windows: the desktop app that shows the notice and opens the card when it is clicked |
 | `DEVBOARD_NOTIFY_CMD` | — | A shell command to run instead of the desktop notice (phone push, chat webhook…); it gets `DEVBOARD_NOTIFY_TITLE` and `DEVBOARD_NOTIFY_BODY` |
 
 In Claude Code you can set them in `settings.json`, under `"env"`.

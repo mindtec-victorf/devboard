@@ -10,7 +10,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 /// Requests from agents waiting for the person, as last counted by `watch`.
 static WAITING: AtomicUsize = AtomicUsize::new(0);
 
-/// Starts AnyBoard (devboard) as a desktop app: serves the board of the data root the CLI uses (`DEVBOARD_HOME`, else `~/.devboard`) on a free localhost port, opens it in a window (hidden when started with `--hidden`, as the system does at login), and adds a tray icon that counts the requests waiting for the person (see `watch`). Closing the window hides it to the tray; starting the app again brings the open window forward; links to other sites open in the default browser. Exits with a message when the server cannot start.
+/// Starts AnyBoard (devboard) as a desktop app: serves the board of the data root the CLI uses (`DEVBOARD_HOME`, else `~/.devboard`) on a free localhost port, opens it in a window (hidden when started with `--hidden`, as the system does at login), and adds a tray icon that counts the requests waiting for the person (see `watch`). Closing the window hides it to the tray; starting the app again brings the open window forward, or, with `--notice <route> <title> <body>`, shows that notice instead (see `toast`); links to other sites open in the default browser. Exits with a message when the server cannot start.
 fn main() {
     let home = devboard::store::db::home();
     let port = match devboard::server::spawn(home.clone()) {
@@ -21,7 +21,10 @@ fn main() {
         }
     };
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| match notice(&args) {
+            Some((route, title, body)) => toast(app, route, title, body),
+            None => show(app),
+        }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .setup(move |app| {
             let url = format!("http://127.0.0.1:{port}/").parse()?;
@@ -39,6 +42,10 @@ fn main() {
                 })
                 .build()?;
             tray(app.handle())?;
+            let args: Vec<String> = std::env::args().collect();
+            if let Some((route, title, body)) = notice(&args) {
+                toast(app.handle(), route, title, body);
+            }
             let handle = app.handle().clone();
             std::thread::spawn(move || watch(handle, home));
             Ok(())
@@ -63,6 +70,71 @@ fn show(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// Returns the notice asked for in `args`, the strings that follow `--notice`: (route, title, body); None without `--notice` or with fewer than three strings after it.
+fn notice(args: &[String]) -> Option<(String, String, String)> {
+    let i = args.iter().position(|a| a == "--notice")?;
+    match &args[i + 1..] {
+        [r, t, b, ..] => Some((r.clone(), t.clone(), b.clone())),
+        _ => None,
+    }
+}
+
+/// Returns the window hash for a notice `route` (`b/<board>/c/<card>`), `#/<route>`, or None when the route holds anything besides ASCII letters, digits, `/`, `-`, `_` and `.`.
+fn hash_of(route: &str) -> Option<String> {
+    route.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.')).then(|| format!("#/{route}"))
+}
+
+/// Shows the board window on `route` (see `hash_of`); an invalid route shows the window where it was.
+fn open(app: &AppHandle, route: &str) {
+    if let Some(w) = app.get_webview_window("main") {
+        if let Some(h) = hash_of(route) {
+            let _ = w.eval(&format!("location.hash = '{h}'"));
+        }
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Shows a system notice under the app's own name and icon (Windows toast for the app id), with the logo (written to `anyboard-logo.png` in the temp folder), `title`, `body` and an Open card button; clicking the notice or the button opens `route` in the window (see `open`) on the app's main thread. One thread, alive as long as the app, shows every notice and receives its clicks. On other systems it does nothing.
+fn toast(app: &AppHandle, route: String, title: String, body: String) {
+    #[cfg(windows)]
+    {
+        use std::sync::{mpsc, Mutex, OnceLock};
+        static QUEUE: OnceLock<Mutex<mpsc::Sender<(String, String, String)>>> = OnceLock::new();
+        let queue = QUEUE.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<(String, String, String)>();
+            let handle = app.clone();
+            let id = app.config().identifier.clone();
+            let label = if labels()[0].starts_with("Abrir") { "Abrir card" } else { "Open card" };
+            let logo = std::env::temp_dir().join("anyboard-logo.png");
+            let _ = std::fs::write(&logo, include_bytes!("../icons/128x128.png"));
+            std::thread::spawn(move || {
+                for (route, title, body) in rx {
+                    let (h, r) = (handle.clone(), route.clone());
+                    let _ = tauri_winrt_notification::Toast::new(&id)
+                        .icon(&logo, tauri_winrt_notification::IconCrop::Square, "AnyBoard")
+                        .title(&title)
+                        .text1(&body)
+                        .add_button(label, &route)
+                        .on_activated(move |_| {
+                            let (h2, r2) = (h.clone(), r.clone());
+                            let _ = h.run_on_main_thread(move || open(&h2, &r2));
+                            Ok(())
+                        })
+                        .show();
+                }
+            });
+            Mutex::new(tx)
+        });
+        if let Ok(tx) = queue.lock() {
+            let _ = tx.send((route, title, body));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, route, title, body);
 }
 
 /// Counts the open requests from agents to the person every 5 seconds and mirrors the count on the tray: the tooltip says how many wait, and the icon carries a red dot while at least one does. A data root that cannot be read counts as none.
@@ -122,7 +194,16 @@ fn dotted(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{dotted, tooltip};
+    use super::{dotted, hash_of, notice, tooltip};
+
+    #[test]
+    fn notice_args_and_route() {
+        let a: Vec<String> = ["app", "--hidden", "--notice", "b/site/c/7", "Site", "#7 Login"].map(String::from).to_vec();
+        assert_eq!(notice(&a), Some(("b/site/c/7".into(), "Site".into(), "#7 Login".into())));
+        assert_eq!(notice(&a[..5]), None);
+        assert_eq!(hash_of("b/site/c/7").as_deref(), Some("#/b/site/c/7"));
+        assert_eq!(hash_of("b/x';alert(1)//"), None);
+    }
 
     #[test]
     fn dot_sits_in_the_top_right_corner() {

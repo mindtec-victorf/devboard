@@ -148,7 +148,7 @@ impl Board {
             }
             Ok((n, card.get("title").and_then(Value::as_str).unwrap_or("").to_string()))
         })?;
-        crate::notify::tell_user(&self.notice_title(), cid, &title, Some(text), &by);
+        crate::notify::tell_user(&self.notice_title(), &self.id, cid, &title, Some(text), &by);
         self.message_n(db, cid, n)
     }
 

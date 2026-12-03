@@ -22,10 +22,10 @@ fn capture(f: impl FnOnce()) -> String {
 
 #[test]
 fn notice_text_and_switches() {
-    assert_eq!(capture(|| assert!(notify::tell_user("Board", "1", "Login", None, "codex"))), "devboard · Board|#1 Login");
-    assert_eq!(capture(|| assert!(notify::tell_user("Project", "2", "Deploy", Some("please test on staging"), "codex"))), "devboard · Project|#2 Deploy: please test on staging");
+    assert_eq!(capture(|| assert!(notify::tell_user("Board", "b", "1", "Login", None, "codex"))), "devboard · Board|#1 Login");
+    assert_eq!(capture(|| assert!(notify::tell_user("Project", "p", "2", "Deploy", Some("please test on staging"), "codex"))), "devboard · Project|#2 Deploy: please test on staging");
     std::env::set_var("DEVBOARD_NOTIFY", " OFF ");
     assert!(!notify::user("x", "y"));
     std::env::set_var("DEVBOARD_NOTIFY", "1");
-    assert!(!notify::tell_user("x", "1", "t", None, "human"));
+    assert!(!notify::tell_user("x", "x", "1", "t", None, "human"));
 }
