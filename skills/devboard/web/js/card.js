@@ -65,7 +65,7 @@ function dueIn(c) {
  * @param {string} [tip]
  * @returns {HTMLElement}
  */
-function avatar(agent, tip) {
+export function avatar(agent, tip) {
   const label = tip || agent || t("for.you");
   const known = agent && agentBrand(agent);
   let glyph = icon(agent ? "bot" : "user");

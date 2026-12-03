@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **The card panel is a conversation.** One bar holds the title (full text on hover) and the actions; under it,
+  chips show the column, who the card is for, open requests and each filled field, and every chip edits with one
+  click (`+ Priority`, `+ Due` and More add the rest). The Conversation tab starts with the description and its
+  checklist, then messages and history in one timeline by day, with the open request highlighted and answered in
+  place, a Quote button on each message, markdown (lists, bold, italic, code, links, quotes) and a pill that jumps
+  to the end. The panel is wider (760 px).
 - **The notice opens the card.** On Windows, with the desktop app installed, AnyBoard itself shows the notice when
   an agent hands you a card (its name and logo, an Open card button) and starts in the tray if it was closed;
   a click opens that card in the app. Without the app the notice works as before. `DEVBOARD_APP` points to

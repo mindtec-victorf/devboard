@@ -431,7 +431,7 @@ async function assign() {
 function message() {
   if (!S.sel) return;
   go({ ...S.route, card: S.sel });
-  setTimeout(() => openDrawer(board(), S.sel, { readonly: !!S.data.readonly && S.data.kind !== "user", tab: "messages", compose: true, onClose: () => go({ ...S.route, card: undefined }), onChanged: refresh }), 0);
+  setTimeout(() => openDrawer(board(), S.sel, { readonly: !!S.data.readonly && S.data.kind !== "user", tab: "conversation", compose: true, onClose: () => go({ ...S.route, card: undefined }), onChanged: refresh }), 0);
 }
 
 /**

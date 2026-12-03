@@ -87,7 +87,7 @@ def test_theme_contrast(page_at: Callable[[str], Any]) -> None:
     pg = page_at("#/b/checkout/c/3")
     pg.wait_for_selector("#drawer.on")
     pg.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity)")
-    low = [r for r in pg.evaluate(CONTRAST, ".c .num, .c .tt, .fv, .st, .who, .ask, #drawer .l, #drawer .tabs button, #drawer .md, .filter input") if r["ratio"] < 4.5]
+    low = [r for r in pg.evaluate(CONTRAST, ".c .num, .c .tt, .fv, .st, .who, .ask, #drawer .chip, #drawer .ev, #drawer .tabs button, #drawer .md, .filter input") if r["ratio"] < 4.5]
     assert low == [], low
 
 
