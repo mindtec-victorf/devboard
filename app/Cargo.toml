@@ -22,6 +22,7 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.7"
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
 
 [workspace]
 

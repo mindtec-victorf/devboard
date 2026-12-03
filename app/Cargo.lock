@@ -914,6 +914,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-single-instance",
  "tauri-winrt-notification",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
