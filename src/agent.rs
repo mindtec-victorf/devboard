@@ -19,7 +19,7 @@ pub fn agent_cmd() -> Vec<String> {
     if parts.is_empty() { vec!["claude".into()] } else { parts }
 }
 
-/// Returns, in the order to try, the command lines that open a new terminal window in `dir` running `cmd` followed by `prompt` as one argument: on Windows Windows Terminal (`wt -d <dir> cmd /k ...`) then a console window (`cmd /c start "" /D <dir> cmd /k ...`); on macOS Terminal through `osascript`; elsewhere `x-terminal-emulator -e` (run with `dir` as working folder). `prompt` must hold no `"`, `;`, `&`, `|`, `<`, `>` or `^`, which those shells would read.
+/// Returns, in the order to try, the command lines that open a new terminal window in `dir` running `cmd` followed by `prompt` as one argument: on Windows Windows Terminal (`wt -d <dir> cmd /k ...`) then a console window (`cmd /c start "" /D <dir> cmd /k ...`); on macOS Terminal through `osascript`; elsewhere `x-terminal-emulator -e` (run with `dir` as working folder). `prompt` is passed as is and must hold none of `"`, `;`, `&`, `|`, `<`, `>` and `^`.
 pub fn terminals(dir: &Path, cmd: &[String], prompt: &str) -> Vec<Vec<String>> {
     let d = dir.to_string_lossy().into_owned();
     let mut run: Vec<String> = cmd.to_vec();
