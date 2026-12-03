@@ -1,5 +1,5 @@
 import { moveCard } from "./actions.js";
-import { get, ops, upload } from "./api.js";
+import { get, ops, sendToAgent, upload } from "./api.js";
 import { COLUMNS } from "./board.js";
 import { t } from "./i18n.js";
 import { agentIcon, ago, confirmDialog, forLabel, h, icon, prioLabel, statusOf, toast } from "./ui.js";
@@ -88,6 +88,20 @@ async function moveTo(status) {
 }
 
 /**
+ * Opens a terminal with the agent on the open card (its source board and id) and says where, or why it could not.
+ * @returns {Promise<void>}
+ */
+async function toAgent() {
+  const tg = target(state.board, state.d);
+  try {
+    const r = await sendToAgent(tg.board, tg.card);
+    toast(t("agent.opened", { dir: r.dir }));
+  } catch (e) {
+    toast(e.status === 409 ? t("agent.no_folder") : t("toast.fail", { err: e.body?.error || e.status }));
+  }
+}
+
+/**
  * Renders the drawer for the current state.
  * @returns {void}
  */
@@ -102,6 +116,7 @@ function render() {
     h("div.dh", {},
       h("div.dtop", {}, `#${d.source_id || d.id}`, d.source_title ? ` · ${d.source_title}` : "", h("span.st", { class: st.cls, style: "margin-left:8px" }, st.text),
         h("span.r", {}, col,
+          state.ro ? null : h("button.ib#to-agent", { "aria-label": t("agent.send"), title: t("agent.send"), onclick: toAgent }, icon("bot")),
           h("button.ib", { "aria-label": t("drawer.expand"), onclick: () => el.classList.toggle("wide") }, icon("exp")),
           h("button.ib#drawer-close", { "aria-label": t("drawer.close"), onclick: () => state.o.onClose() }, icon("x")))),
       h("h1", {}, d.title),

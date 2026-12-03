@@ -103,3 +103,8 @@ each to refuse writing over a newer card.
 
 `POST /api/boards/<board>/group` (same `X-Board: 1` header) with `{"group": "Clients"}` puts the board in that group on the home
 page; `{"group": ""}` returns it to the automatic group (its repository folder).
+
+`POST /api/b/<board>/cards/<card>/agent` (same header, no body) opens a new terminal in the board's
+repository folder running the agent (`DEVBOARD_AGENT_CMD`, default `claude`) with the card as its request.
+It answers 202 `{dir, prompt}`, 409 when the board has no repository folder on this machine and 404 for an
+unknown card.

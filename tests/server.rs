@@ -340,3 +340,14 @@ fn mcp_over_http_runs_tools_and_refuses_foreign_pages() {
     let form = raw(s.port, "POST", "/mcp", &[("Content-Length", body.len().to_string()), ("Content-Type", "text/plain".into())], &body, None);
     assert_eq!(form.status, 415);
 }
+
+#[test]
+fn agent_route_checks_ids_card_and_folder() {
+    let s = start(|_| {});
+    assert_eq!(req(&s, "POST", "/api/b/p/cards/1/agent", None, false).status, 403);
+    let r = req(&s, "POST", "/api/b/p/cards/1/agent", None, true);
+    assert_eq!(r.status, 409, "{:?}", r.json());
+    assert!(r.json()["error"].as_str().unwrap().contains("no repository folder"));
+    assert_eq!(req(&s, "POST", "/api/b/p/cards/9/agent", None, true).status, 404);
+    assert_eq!(req(&s, "POST", "/api/b/p/cards/a%26b/agent", None, true).status, 400);
+}

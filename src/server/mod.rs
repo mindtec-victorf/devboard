@@ -489,7 +489,7 @@ async fn download(home: PathBuf, bid: String, cid: String, name: String, headers
     b.body(Body::from_stream(stream)).expect("response")
 }
 
-/// Serves POST routes: MCP at `/mcp`, board creation (`/api/boards` with {id, title}: 201 {id}), the home group (`/api/boards/<id>/group` with {group}: 200 with the metadata), the archive switch and every card write, signed `human`; rollout and user boards answer 405.
+/// Serves POST routes: MCP at `/mcp`, board creation (`/api/boards` with {id, title}: 201 {id}), a terminal with the agent on a card (`/api/b/<board>/cards/<card>/agent`: 202 {dir, prompt}, see `agent::launch`), the home group (`/api/boards/<id>/group` with {group}: 200 with the metadata), the archive switch and every card write, signed `human`; rollout and user boards answer 405.
 async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     if parts == ["mcp"] {
         return mcp(req).await;
@@ -504,6 +504,10 @@ async fn post(app: Arc<App>, parts: Vec<String>, req: Request) -> Response {
     };
     let home = app.home.clone();
     let p: Vec<String> = parts;
+    if p.len() == 6 && p[0] == "api" && p[1] == "b" && p[3] == "cards" && p[5] == "agent" {
+        let (bid, cid) = (p[2].clone(), p[4].clone());
+        return blocking(move || crate::agent::launch(&home, &bid, &cid), true).await;
+    }
     if p.len() == 4 && p[0] == "api" && p[1] == "b" && p[3] == "background" {
         if n as usize > MAX_BACKGROUND {
             return err(413, "background image too large (10 MB at most)");

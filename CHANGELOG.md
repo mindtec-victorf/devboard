@@ -11,6 +11,9 @@
   (`POST /api/boards`).
 - **Home groups by hand.** Right-click a board on the home page to put it in a group of your choice, or back to
   the automatic group (its repository folder). Scripts set it with `POST /api/boards/<id>/group` `{"group": "..."}`.
+- **Send a card to an agent.** The robot button on a card opens a new terminal in the board's repository folder
+  running the agent with the card as its request (`DEVBOARD_AGENT_CMD`, default `claude`;
+  `POST /api/b/<board>/cards/<card>/agent`).
 
 ## 1.3.0
 - **MCP server.** `devboard mcp` (stdio) and `POST /mcp` on `devboard serve` and the desktop app expose the board as
