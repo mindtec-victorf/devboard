@@ -9,6 +9,8 @@
 - **First run.** While there is no board, the home shows how to connect an agent (the Claude Code plugin and
   this server's MCP address, with copy buttons) and a field that creates the first board and opens it
   (`POST /api/boards`).
+- **Home groups by hand.** Right-click a board on the home page to put it in a group of your choice, or back to
+  the automatic group (its repository folder). Scripts set it with `POST /api/boards/<id>/group` `{"group": "..."}`.
 
 ## 1.3.0
 - **MCP server.** `devboard mcp` (stdio) and `POST /mcp` on `devboard serve` and the desktop app expose the board as

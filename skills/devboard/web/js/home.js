@@ -1,7 +1,7 @@
-import { createBoard, get } from "./api.js";
+import { createBoard, get, setGroup } from "./api.js";
 import { t } from "./i18n.js";
 import { backgroundCss } from "./picker.js";
-import { ago, h, toast } from "./ui.js";
+import { ago, h, modal, toast } from "./ui.js";
 
 /**
  * Loads the home rows (`/api/boards`) and, for each regular board, its active claims (to count the agents working) and its background.
@@ -22,7 +22,7 @@ export async function loadHome() {
 /**
  * Renders the home: a greeting with what waits for the person and how many agents work (just the greeting, then the first-run panel, while there is no active board), the For you tile first, then the boards grouped by their first repository folder (named by its last folder name, or by the whole path when two groups share that name; "Other" without one), rollouts in their own group, and archived boards behind "Show archived (n)". Each tile shows its background, title, counts and badges (agents working, for you, read only).
  * @param {{rows: object[], claims: Object<string, number>, bgs: Object<string, object>}} d
- * @param {{showArchived: boolean, toggleArchived: () => void, open: (row: object) => void}} o
+ * @param {{showArchived: boolean, toggleArchived: () => void, open: (row: object) => void, changed: () => void}} o
  * @returns {HTMLElement}
  */
 export function renderHome(d, o) {
@@ -48,7 +48,7 @@ export function renderHome(d, o) {
       first ? h("p", {}, " ") : h("p", {}, t("home.summary", { waiting: user?.cards || 0, agents: working, boards: busy }))),
     first ? welcome(o) : null,
     h("div.tiles", {}, tile({ id: "user", kind: "user", title: t("home.for_you"), cards: user?.cards || 0, requests_open: user?.requests_open || 0 }, d, o)),
-    keys.map((g) => [h("div.grp", { title: g }, name(g)), h("div.tiles", {}, groups.get(g).map((r) => tile(r, d, o)))]),
+    keys.map((g) => [h("div.grp", { title: g }, name(g)), h("div.tiles", {}, groups.get(g).map((r) => tile(r, d, { ...o, regroup: (row) => regroup(row, keys.filter((k) => k !== t("home.rollouts") && k !== t("home.other")), o.changed) })))]),
     archived ? h("button.showarch", { onclick: o.toggleArchived }, o.showArchived ? t("home.hide_archived") : t("home.show_archived", { n: archived })) : null);
 }
 
@@ -96,7 +96,30 @@ function welcome(o) {
 }
 
 /**
- * Renders one board tile.
+ * Asks for the home group of a board in a dialog (a name field suggesting the groups in use, Save, Automatic to group it by its repository folder again, Cancel) and saves the answer; `changed` runs after a save.
+ * @param {object} r home row of the board
+ * @param {string[]} names groups in use
+ * @param {() => void} changed reloads the home
+ * @returns {Promise<void>}
+ */
+async function regroup(r, names, changed) {
+  let done = () => {};
+  const input = h("input", { value: r.group_label || "", list: "grp-names", "aria-label": t("group.name"), autocomplete: "off", onkeydown: (e) => e.key === "Enter" && done(input.value.trim()) });
+  const v = await modal((close) => (done = close) && h("div.dialog.group", { role: "dialog", "aria-modal": "true", "aria-label": t("group.title", { board: r.title || r.id }) },
+    h("h3", {}, t("group.title", { board: r.title || r.id })), h("p.muted", {}, t("group.body")), input,
+    h("datalist", { id: "grp-names" }, names.map((n) => h("option", { value: n }))),
+    h("div.acts", {}, h("button.btn.g", { type: "button", onclick: () => close(null) }, t("ui.cancel")), h("button.btn.g", { type: "button", onclick: () => close("") }, t("group.auto")), h("button.btn", { type: "button", onclick: () => close(input.value.trim()) }, t("ui.save")))));
+  if (v === null) return;
+  try {
+    await setGroup(r.id, v || null);
+    changed();
+  } catch (e) {
+    toast(e?.body?.error || String(e));
+  }
+}
+
+/**
+ * Renders one board tile; a right click on a regular board's tile asks for its home group (`o.regroup`).
  * @param {object} r home row
  * @param {object} d home data
  * @param {object} o home actions
@@ -110,7 +133,8 @@ function tile(r, d, o) {
   else if (d.claims[r.id]) tag = t("home.agents", { n: d.claims[r.id] });
   else if (r.requests_open) tag = t("home.for_you_n", { n: r.requests_open });
   const sub = fy ? t("home.fy_sub") : [t("home.n_cards", { n: r.cards ?? 0 }), r.counts?.doing ? t("home.doing", { n: r.counts.doing }) : null, r.updated ? t("home.updated", { when: ago(r.updated) }) : null].filter(Boolean).join(" · ");
-  const el = h("button.tile", { class: [fy ? "fy" : "", r.archived ? "arch" : ""].join(" "), dataset: { board: r.id }, style: fy ? null : `background-image:${backgroundCss(d.bgs[r.id], r.id, 600)}`, onclick: () => o.open(r) },
+  const el = h("button.tile", { class: [fy ? "fy" : "", r.archived ? "arch" : ""].join(" "), dataset: { board: r.id }, style: fy ? null : `background-image:${backgroundCss(d.bgs[r.id], r.id, 600)}`, onclick: () => o.open(r),
+    oncontextmenu: r.kind === "board" && o.regroup ? (e) => { e.preventDefault(); o.regroup(r); } : null },
     tag ? h("span.tag", {}, tag) : null, h("div.in", {}, h("b", {}, r.title || r.id), h("small", {}, sub)));
   return el;
 }

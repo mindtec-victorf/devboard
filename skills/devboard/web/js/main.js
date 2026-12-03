@@ -104,7 +104,7 @@ async function draw(enter) {
   if (S.route.name === "home") {
     document.title = `${t("home.title")} · devboard`;
     applyBackground(undefined, "home");
-    node = renderHome(S.home, { showArchived: S.showArchived, toggleArchived: () => { S.showArchived = !S.showArchived; draw(); }, open: openTile });
+    node = renderHome(S.home, { showArchived: S.showArchived, toggleArchived: () => { S.showArchived = !S.showArchived; draw(); }, open: openTile, changed: refresh });
   } else {
     document.title = `${S.route.name === "foryou" ? t("home.for_you") : S.data.board.title || board()} · devboard`;
     applyBackground(S.data.board.background, board());
