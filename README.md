@@ -326,6 +326,9 @@ Put it in `~/.devboard/rollouts/<name>/STATUS.json`, or run `devboard link-rollo
   is deleted. `devboard migrate --dry-run` shows what would be imported.
 - **Going back to 0.7:** `devboard export --format files` writes the 0.7 files back into the data folder and
   moves the database aside. `--to <folder>` writes a copy somewhere else instead, which also works as a backup.
+- **Backup in git:** `devboard backup --to <folder>` writes every board as text into a git folder (created and
+  initialised when needed) and commits; with a remote, it also pushes. While the page or the desktop app runs,
+  it backs up again within a minute of any change. `devboard backup` runs it now, `--off` stops it.
 - **Shared folders:** a data folder on a network share, a synced folder, or used from both Windows and WSL
   (`/mnt/c/...`) works: devboard detects it and switches to a slower, lock-protected mode. Force it with
   `DEVBOARD_SHARED=1` (or off with `0`).

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Backup in git.** `devboard backup --to <folder>` writes the boards as text into a git folder and commits
+  (and pushes, with a remote); the page and the desktop app repeat it within a minute of any change.
+  `devboard backup` runs it now and `--off` stops it.
 - **Big boards stay smooth.** On a board with more than 150 cards the page lets the browser skip laying out and
   painting the cards off screen (and their animations); smaller boards render as before.
 - **First run.** While there is no board, the home shows how to connect an agent (the Claude Code plugin and
