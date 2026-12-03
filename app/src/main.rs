@@ -12,6 +12,11 @@ static WAITING: AtomicUsize = AtomicUsize::new(0);
 
 /// Starts AnyBoard (devboard) as a desktop app: serves the board of the data root the CLI uses (`DEVBOARD_HOME`, else `~/.devboard`) on a free localhost port, opens it in a window (hidden when started with `--hidden`, as the system does at login), and adds a tray icon that counts the requests waiting for the person (see `watch`). Closing the window hides it to the tray; starting the app again brings the open window forward, or, with `--notice <route> <title> <body>`, shows that notice instead (see `toast`); links to other sites open in the default browser. Exits with a message when the server cannot start.
 fn main() {
+    if std::env::var("DEVBOARD_LANG").map_or(true, |l| l.trim().is_empty()) {
+        if let Some(l) = system_lang() {
+            std::env::set_var("DEVBOARD_LANG", l);
+        }
+    }
     let home = devboard::store::db::home();
     let port = match devboard::server::spawn(home.clone()) {
         Ok(p) => p,
@@ -90,7 +95,7 @@ fn hash_of(route: &str) -> Option<String> {
 fn open(app: &AppHandle, route: &str) {
     if let Some(w) = app.get_webview_window("main") {
         if let Some(h) = hash_of(route) {
-            let _ = w.eval(&format!("location.hash = '{h}'"));
+            let _ = w.eval(format!("location.hash = '{h}'"));
         }
         let _ = w.unminimize();
         let _ = w.show();
@@ -194,7 +199,14 @@ fn dotted(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{dotted, hash_of, notice, tooltip};
+    use super::{dotted, hash_of, notice, system_lang, tooltip};
+
+    /// On Windows the session language reads as a tag such as `pt-BR`.
+    #[cfg(windows)]
+    #[test]
+    fn system_lang_is_a_tag() {
+        assert!(system_lang().is_some_and(|l| l.len() >= 2 && l.is_ascii()));
+    }
 
     #[test]
     fn notice_args_and_route() {
@@ -230,6 +242,18 @@ fn labels() -> [&'static str; 3] {
     } else {
         ["Open AnyBoard", "Start with the system", "Quit"]
     }
+}
+
+/// Returns the language of the person's Windows session as a BCP 47 tag such as `pt-BR`, or None on other systems or when Windows does not give one. `main` sets it as `DEVBOARD_LANG` when that is unset, so the board, the tray menu and the notices follow the system language.
+fn system_lang() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let mut buf = [0u16; 85];
+        let n = unsafe { windows_sys::Win32::Globalization::GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+        (n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]))
+    }
+    #[cfg(not(windows))]
+    None
 }
 
 /// Returns the tray icon as an `Image`: the white squares of the logo on a transparent background, 64×64 RGBA, embedded at compile time from `icons/tray.png`.

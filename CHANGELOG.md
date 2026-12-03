@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **The desktop app speaks the system language.** Without `DEVBOARD_LANG`, the app takes the language of the
+  Windows session, so the board, the tray menu and the notice button follow it.
 - **Threads on messages.** A message takes any number of replies: the first one closes it (and hands a request
   back, as before), later ones continue its thread. `reply` on an answered message adds to the thread instead
   of failing, and each message carries `replies` (all answers in order) next to `reply` (the first). On the
