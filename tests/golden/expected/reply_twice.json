@@ -1,5 +1,5 @@
 {
-  "stdout": "",
-  "stderr": "error: message 1 already answered\n",
-  "code": 2
+  "stdout": "1#1 answered\n",
+  "stderr": "",
+  "code": 0
 }

@@ -132,7 +132,7 @@ Every write subcommand prints `line(card)` (format §1.6) unless noted. "warn" =
 | `inbox` | | §1.7 | CLI:296-303 |
 | `ask CARD TEXT` | | `<card>#<n> asked the user; the card is assigned to user until they answer (devboard.py requests shows what is open)`. Empty → `request is empty` | CLI:306-310 |
 | `requests [--all]` | `--all` = the `user` board (ignores `--board`/cwd) | §1.7 | CLI:313-320 |
-| `reply CARD N TEXT` | N int | `<card>#<n> answered`. Errors: `message 3 not found on card '1'` (NotFound, exit 2), `message 1 already answered`, `reply is empty` | CLI:323-325 |
+| `reply CARD N TEXT` | N int | `<card>#<n> answered`. Errors: `message 3 not found on card '1'` (NotFound, exit 2), `reply is empty`. Answering an answered message adds to its thread | CLI:323-325 |
 | `attach CARD PATH [--link]` | warn | `<card>: attached <name> (<copy\|link>, <size> B, sha1 <first 12 hex>)`. Not a file → `<path> is not a file`. `--link` with a duplicate name → `card '1' already has an attachment named 'x'; detach it first`; a copy with a duplicate name gets `-2`, `-3`... suffixes (case-insensitive) | CLI:328-332; store:804-825 |
 | `detach CARD NAME` | warn | `<card>: detached <name>`. Unknown → `no attachment 'x' on card '1'` | CLI:335-339 |
 | `files CARD` | | `{name}  {mode}  {size} B  {path or ''}` (**two trailing spaces** for copies), or `no attachments` | CLI:342-349 |

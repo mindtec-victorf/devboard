@@ -157,7 +157,7 @@ pub enum Cmd {
     Ask { #[command(flatten)] c: Common, card: String, text: String },
     #[command(about = "requests the agents left for the user (--all: every board)")]
     Requests { #[command(flatten)] c: Common, #[arg(long, help = "across all boards (the automatic 'user' board)")] all: bool },
-    #[command(about = "answer message N of a card (closes it)")]
+    #[command(about = "answer message N of a card (the first answer closes it; later ones continue its thread)")]
     Reply { #[command(flatten)] c: Common, card: String, #[arg(allow_negative_numbers = true)] n: i64, text: String },
     #[command(about = "attach a file to a card (copied; --link keeps it in place)")]
     Attach {

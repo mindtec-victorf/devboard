@@ -36,6 +36,7 @@ export async function openDrawer(board, card, o) {
     board, card, d, o, ro: o.readonly,
     tab: o.tab || prev?.tab || "conversation",
     all: prev?.all || false, full: prev?.full || false, edit: prev?.edit || null, quote: prev?.quote || null,
+    threads: prev?.threads || new Set(), replying: prev?.replying ?? null,
     seen: prev ? prev.seen : null,
   };
   const el = document.getElementById("drawer");
@@ -321,21 +322,58 @@ function openRequest() {
 }
 
 /**
- * Returns a message as a bubble with its writer's avatar, the time, a mark when it asks the person something, its text as markdown, a Quote button, and its answer under it; the message that is `req` carries the answer box.
- * @param {object} m message (n, by, to, text, ts, reply)
+ * Returns a message as a bubble with its writer's avatar, the time, a mark when it asks the person something, its text as markdown, Reply and Quote buttons, and its thread under it (see `thread`); the message that is `req` carries the answer box, and the message being replied to carries a reply box.
+ * @param {object} m message (n, by, to, text, ts, reply, replies)
  * @param {object|null} req the open request to the person, if any
  * @returns {HTMLElement}
  */
 function bubble(m, req) {
   const asks = m.to === "user" && !m.reply;
-  return h("div.msg", { class: `${isPerson(m.by) ? "me" : ""} ${asks ? "ask" : ""}` },
+  const canReply = !state.ro && req?.n !== m.n;
+  return h("div.msg", { class: `${isPerson(m.by) ? "me" : ""} ${asks ? "ask" : ""}`, dataset: { n: m.n } },
     face(m.by),
     h("div.bub", {},
       h("div.m", {}, h("b", {}, who(m.by)), ` · ${ago(m.ts)}`, asks ? h("span.tag", {}, t("drawer.asks_you")) : null,
+        canReply ? h("button.rq", { onclick: () => { state.replying = m.n; render(); document.getElementById("reply-box")?.focus(); } }, t("drawer.reply")) : null,
         state.ro ? null : h("button.q", { title: t("drawer.quote"), onclick: () => quote(m) }, t("drawer.quote"))),
       renderMd(m.text || "", false),
-      m.reply ? h("div.rep", {}, face(m.reply.by), h("div", {}, h("div.m", {}, h("b", {}, who(m.reply.by)), ` · ${ago(m.reply.ts)}`), renderMd(m.reply.text || "", false))) : null,
-      req?.n === m.n ? answerBox(req) : null));
+      thread(m),
+      req?.n === m.n ? answerBox(req) : state.replying === m.n && canReply ? replyBox(m) : null));
+}
+
+/**
+ * Returns the thread of message `m`: every answer in order with its writer's avatar, time and markdown text; a thread of more than two answers starts folded as one line with the avatars of who answered, "N replies" and the time of the last one, and opens on click (it stays open while the card is open).
+ * @param {object} m message with `replies` (or only `reply`)
+ * @returns {HTMLElement|null}
+ */
+function thread(m) {
+  const list = m.replies || (m.reply ? [m.reply] : []);
+  if (!list.length) return null;
+  if (list.length > 2 && !state.threads.has(m.n)) {
+    const people = [...new Set(list.map((r) => r.by))].slice(0, 3);
+    return h("button.tlink", { onclick: () => { state.threads.add(m.n); render(); } },
+      h("span.avs", {}, people.map(face)), t("drawer.replies", { n: list.length }), h("span", {}, ` · ${t("drawer.last", { when: ago(list[list.length - 1].ts) })}`));
+  }
+  return h("div.thr", {}, list.map((r) => h("div.rep", {}, face(r.by), h("div", {}, h("div.m", {}, h("b", {}, who(r.by)), ` · ${ago(r.ts)}`), renderMd(r.text || "", false)))));
+}
+
+/**
+ * Returns the reply box of message `m`: a text area, Cancel and Reply; Reply adds the text to the message's thread.
+ * @param {object} m
+ * @returns {HTMLElement}
+ */
+function replyBox(m) {
+  const area = h("textarea", { id: "reply-box", "aria-label": t("drawer.reply"), placeholder: t("drawer.reply_hint", { who: who(m.by) }) });
+  const send = async () => {
+    const text = area.value.trim();
+    if (!text) return toast(t("req.empty"));
+    state.replying = null;
+    state.threads.add(m.n);
+    if (!(await write([{ op: "reply", n: m.n, text }]))) state.replying = m.n;
+  };
+  return h("div.qa", {}, area, h("div.acts", {},
+    h("button.btn.g", { onclick: () => { state.replying = null; render(); } }, t("drawer.cancel")),
+    h("button.btn#send-reply", { onclick: send }, t("drawer.reply"))));
 }
 
 /**

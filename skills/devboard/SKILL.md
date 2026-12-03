@@ -38,8 +38,8 @@ the session releases the rest. Claim explicitly anyway when you start a card wit
    messages wait for you and how many cards other agents hold. No board → stop here, or create one
    if the person asked (`devboard init`).
 2. **Inbox first.** `devboard inbox`. Handle every message before your own plan: do what it asks, or
-   explain why not, then `devboard reply <card> <n> "what you did"`. A reply closes the message; an
-   unanswered message is the one thing a person checks first.
+   explain why not, then `devboard reply <card> <n> "what you did"`. The first reply closes the message and
+   later replies continue its thread; an unanswered message is the one thing a person checks first.
 3. **See the board.** `devboard summary` (one line per card) and `devboard who` (active claims).
    Read `devboard show <card>` only for the card you will work on. Never open the board files.
 4. **Claim before you work.** Choose a card nobody holds, highest priority first, then:

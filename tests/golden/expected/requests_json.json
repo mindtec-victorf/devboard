@@ -1,5 +1,5 @@
 {
-  "stdout": "[\n  {\n    \"n\": 1,\n    \"ts\": \"<TS>\",\n    \"by\": \"codex\",\n    \"text\": \"q?\",\n    \"to\": \"user\",\n    \"open\": true,\n    \"reply\": null,\n    \"prev_assignee\": \"agent:codex\",\n    \"card\": \"2\",\n    \"title\": \"Deploy\"\n  }\n]\n",
+  "stdout": "[\n  {\n    \"n\": 1,\n    \"ts\": \"<TS>\",\n    \"by\": \"codex\",\n    \"text\": \"q?\",\n    \"to\": \"user\",\n    \"open\": true,\n    \"reply\": null,\n    \"replies\": [],\n    \"prev_assignee\": \"agent:codex\",\n    \"card\": \"2\",\n    \"title\": \"Deploy\"\n  }\n]\n",
   "stderr": "",
   "code": 0
 }

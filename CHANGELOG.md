@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Threads on messages.** A message takes any number of replies: the first one closes it (and hands a request
+  back, as before), later ones continue its thread. `reply` on an answered message adds to the thread instead
+  of failing, and each message carries `replies` (all answers in order) next to `reply` (the first). On the
+  page, Reply opens a box under the message, and a thread of more than two answers folds into one line
+  ("3 replies · last 2 h ago") that opens on click.
 - **The card panel is a conversation.** One bar holds the title (full text on hover) and the actions; under it,
   chips show the column, who the card is for, open requests and each filled field, and every chip edits with one
   click (`+ Priority`, `+ Due` and More add the rest). The Conversation tab starts with the description and its
