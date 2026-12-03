@@ -146,15 +146,16 @@ fn auto_claim(tb: &Board, db: &mut Db, cid: &str, by: &str) {
     }
 }
 
-/// Returns one inbox or requests line: `<card>#<n> <time to the minute> <by>: <text>  (<title>)`.
+/// Returns one inbox or requests line: `<card>#<n> <time to the minute> <by>: <text>  (<title>)`, with the time, writer and text of the message's last answer when its thread has any.
 fn message_line(m: &Map<String, Value>) -> String {
-    let ts: String = m.get("ts").and_then(Value::as_str).unwrap_or("").chars().take(16).collect::<String>().replace('T', " ");
+    let last = m.get("replies").and_then(Value::as_array).and_then(|r| r.last()).and_then(Value::as_object).unwrap_or(m);
+    let ts: String = last.get("ts").and_then(Value::as_str).unwrap_or("").chars().take(16).collect::<String>().replace('T', " ");
     format!(
         "{}#{} {ts} {}: {}  ({})",
         py_str(&m["card"]),
         py_str(&m["n"]),
-        m.get("by").map(py_str).unwrap_or_default(),
-        m.get("text").map(py_str).unwrap_or_default(),
+        last.get("by").map(py_str).unwrap_or_default(),
+        last.get("text").map(py_str).unwrap_or_default(),
         m.get("title").map(py_str).unwrap_or_default()
     )
 }

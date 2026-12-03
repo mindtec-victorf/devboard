@@ -427,7 +427,7 @@ pub fn insert_event(conn: &Connection, board: &str, cid: &str, ev: &Map<String, 
     project(conn, board, cid, ev)
 }
 
-/// Updates the projections for one event: `message` adds an open message (to the agent unless `to` says otherwise), `reply` closes the message it answers, `claim` records the active claim (keeping `since` when the same agent renews before expiry), `release` removes it, `attach` stores the file record and `detach` removes it.
+/// Updates the projections for one event: `message` adds an open message (to the agent unless `to` says otherwise), `reply` closes the message it answers (one marked `reopen` opens it for the agents instead), `claim` records the active claim (keeping `since` when the same agent renews before expiry), `release` removes it, `attach` stores the file record and `detach` removes it.
 pub fn project(conn: &Connection, board: &str, cid: &str, ev: &Map<String, Value>) -> Result<()> {
     let kind = ev.get("kind").and_then(Value::as_str).unwrap_or("");
     let ts = ev.get("ts").and_then(Value::as_str).unwrap_or("");
@@ -444,8 +444,12 @@ pub fn project(conn: &Connection, board: &str, cid: &str, ev: &Map<String, Value
         }
         "reply" => {
             if let Some(n) = ev.get("reply_to").and_then(Value::as_i64) {
-                conn.execute("UPDATE messages SET open = 0 WHERE board = ?1 AND card = ?2 AND n = ?3", params![board, cid, n])
-                    .map_err(sql_err)?;
+                let sql = if ev.get("reopen") == Some(&Value::Bool(true)) {
+                    "UPDATE messages SET open = 1, to_ = 'agent' WHERE board = ?1 AND card = ?2 AND n = ?3"
+                } else {
+                    "UPDATE messages SET open = 0 WHERE board = ?1 AND card = ?2 AND n = ?3"
+                };
+                conn.execute(sql, params![board, cid, n]).map_err(sql_err)?;
             }
         }
         "claim" => {

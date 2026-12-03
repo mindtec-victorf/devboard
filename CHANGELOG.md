@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Your reply in a thread reaches the agent.** When you answer in the thread of a message that is closed, or of
+  your own message, the message opens again in the agents' inbox (and the hook) with your last answer; the
+  agent's reply closes it. Answering an agent's request still closes it and hands the card back.
 - **The desktop app speaks the system language.** Without `DEVBOARD_LANG`, the app takes the language of the
   Windows session, so the board, the tray menu and the notice button follow it.
 - **Threads on messages.** A message takes any number of replies: the first one closes it (and hands a request

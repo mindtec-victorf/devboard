@@ -19,7 +19,7 @@ pub fn sort_ids(ids: &mut [String]) {
     });
 }
 
-/// Replays a card's events into its messages: each `message` event opens message n (`to` defaults to `agent`, `prev_assignee` kept when present, `replies` empty); each `reply` to it adds {ts, by, text} to `replies` in order, and the first one also closes it and is its `reply`.
+/// Replays a card's events into its messages: each `message` event opens message n (`to` defaults to `agent`, `prev_assignee` kept when present, `replies` empty); each `reply` to it adds {ts, by, text} to `replies` in order. A reply marked `reopen` leaves the message open for the agents (`to` becomes `agent`); any other reply closes an open message, and the first reply that closes it is its `reply`.
 pub fn messages_of(evs: &[Map<String, Value>]) -> Vec<Map<String, Value>> {
     let mut out: Vec<(i64, Map<String, Value>)> = Vec::new();
     for ev in evs {
@@ -47,9 +47,14 @@ pub fn messages_of(evs: &[Map<String, Value>]) -> Vec<Map<String, Value>> {
                 let Some(n) = ev.get("reply_to").and_then(Value::as_i64) else { continue };
                 if let Some((_, m)) = out.iter_mut().find(|(k, _)| *k == n) {
                     let r = json!({"ts": ev.get("ts").cloned().unwrap_or(Value::Null), "by": ev.get("by").cloned().unwrap_or(Value::Null), "text": ev.get("note").cloned().unwrap_or(json!(""))});
-                    if m.get("open") == Some(&json!(true)) {
+                    if ev.get("reopen") == Some(&json!(true)) {
+                        m.insert("open".into(), json!(true));
+                        m.insert("to".into(), json!("agent"));
+                    } else if m.get("open") == Some(&json!(true)) {
                         m.insert("open".into(), json!(false));
-                        m.insert("reply".into(), r.clone());
+                        if m.get("reply").is_none_or(Value::is_null) {
+                            m.insert("reply".into(), r.clone());
+                        }
                     }
                     if let Some(Value::Array(list)) = m.get_mut("replies") {
                         list.push(r);

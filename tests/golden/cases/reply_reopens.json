@@ -1,0 +1,1 @@
+{"setup": [["init", "p", "--title", "Project", "--repo", "{repo}"], ["add", "1", "--title", "Login"], ["ask", "1", "a?", "--by", "codex"], ["reply", "1", "1", "ok", "--by", "human"], ["reply", "1", "1", "actually b", "--by", "human"]], "run": ["inbox"], "match": "contains", "contains": ["1#1 ", "human: actually b  (Login)", "1 message(s) waiting"]}
