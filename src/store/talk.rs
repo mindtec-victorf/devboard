@@ -152,7 +152,7 @@ impl Board {
         self.message_n(db, cid, n)
     }
 
-    /// Answers message `n` of a card and closes it; when it was the last open request to the user and the card is still for the user, the card goes back to whoever should have it (see `hand_back`) in a `set` event. Fails with `reply is empty`, `message <n> not found on card <repr>` or `message <n> already answered`.
+    /// Answers message `n` of a card, adding the answer to its thread. The first answer closes the message; when it was the last open request to the user and the card is still for the user, the card goes back to whoever should have it (see `hand_back`) in a `set` event. Later answers only add to the thread. Fails with `reply is empty` or `message <n> not found on card <repr>`.
     pub fn reply(&self, db: &mut Db, cid: &str, n: i64, text: &str, by: &str, src: Option<&str>) -> Result<Map<String, Value>> {
         let by = check_by(by)?;
         let text = text.trim();
@@ -165,10 +165,10 @@ impl Board {
             let Some(m) = msgs.iter().find(|m| m.get("n").and_then(Value::as_i64) == Some(n)).cloned() else {
                 return Err(BoardError::NotFound(format!("message {n} not found on card {}", py_repr(cid))));
             };
-            if !m.get("open").and_then(Value::as_bool).unwrap_or(false) {
-                return Err(BoardError::Usage(format!("message {n} already answered")));
-            }
             self.append_event(ctx, cid, &by, "reply", None, Some(text), vec![("reply_to", json!(n))], src)?;
+            if !m.get("open").and_then(Value::as_bool).unwrap_or(false) {
+                return Ok(());
+            }
             let still_open = msgs.iter().any(|x| {
                 x.get("open").and_then(Value::as_bool) == Some(true)
                     && x.get("to").and_then(Value::as_str) == Some("user")

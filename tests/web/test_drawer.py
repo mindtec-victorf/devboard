@@ -120,3 +120,20 @@ def test_send_to_agent_posts_the_card(page_at: Callable[[str], Any]) -> None:
     pg.click("#to-agent")
     pg.wait_for_function("() => document.getElementById('toast').textContent.includes('/w/acme')")
     assert seen and seen[0].endswith("/api/b/checkout/cards/3/agent")
+
+
+def test_thread_folds_and_replies(page_at: Callable[[str], Any]) -> None:
+    """A message with more than two answers shows its thread folded as "3 replies" and opens on click; Reply adds an answer to the thread."""
+    ops = [{"op": "message", "card": "5", "text": "plan?"}] + [{"op": "reply", "card": "5", "n": 1, "text": f"r{i}"} for i in range(3)]
+    api(page_at.base, "/api/ops", {"board": "checkout", "ops": ops})
+    pg = page_at("#/b/checkout/c/5")
+    bub = pg.locator('#drawer .msg[data-n="1"]')
+    bub.locator(".tlink").wait_for()
+    assert "3 replies" in bub.locator(".tlink").inner_text()
+    bub.locator(".tlink").click()
+    assert pg.locator('#drawer .msg[data-n="1"] .thr .rep').count() == 3
+    pg.locator('#drawer .msg[data-n="1"] .rq').click()
+    pg.fill("#reply-box", "r3")
+    pg.click("#send-reply")
+    pg.wait_for_function("() => document.querySelectorAll('#drawer .msg[data-n=\"1\"] .thr .rep').length === 4")
+    assert [r["text"] for r in api(page_at.base, "/api/b/checkout/cards/5")[1]["messages"][0]["replies"]] == ["r0", "r1", "r2", "r3"]

@@ -19,7 +19,7 @@ pub fn sort_ids(ids: &mut [String]) {
     });
 }
 
-/// Replays a card's events into its messages: each `message` event opens message n (`to` defaults to `agent`, `prev_assignee` kept when present) and a `reply` to it closes it with {ts, by, text}.
+/// Replays a card's events into its messages: each `message` event opens message n (`to` defaults to `agent`, `prev_assignee` kept when present, `replies` empty); each `reply` to it adds {ts, by, text} to `replies` in order, and the first one also closes it and is its `reply`.
 pub fn messages_of(evs: &[Map<String, Value>]) -> Vec<Map<String, Value>> {
     let mut out: Vec<(i64, Map<String, Value>)> = Vec::new();
     for ev in evs {
@@ -34,6 +34,7 @@ pub fn messages_of(evs: &[Map<String, Value>]) -> Vec<Map<String, Value>> {
                 m.insert("to".into(), ev.get("to").cloned().unwrap_or(json!("agent")));
                 m.insert("open".into(), json!(true));
                 m.insert("reply".into(), Value::Null);
+                m.insert("replies".into(), json!([]));
                 if let Some(p) = ev.get("prev_assignee") {
                     m.insert("prev_assignee".into(), p.clone());
                 }
@@ -45,11 +46,14 @@ pub fn messages_of(evs: &[Map<String, Value>]) -> Vec<Map<String, Value>> {
             Some("reply") => {
                 let Some(n) = ev.get("reply_to").and_then(Value::as_i64) else { continue };
                 if let Some((_, m)) = out.iter_mut().find(|(k, _)| *k == n) {
-                    m.insert("open".into(), json!(false));
-                    m.insert(
-                        "reply".into(),
-                        json!({"ts": ev.get("ts").cloned().unwrap_or(Value::Null), "by": ev.get("by").cloned().unwrap_or(Value::Null), "text": ev.get("note").cloned().unwrap_or(json!(""))}),
-                    );
+                    let r = json!({"ts": ev.get("ts").cloned().unwrap_or(Value::Null), "by": ev.get("by").cloned().unwrap_or(Value::Null), "text": ev.get("note").cloned().unwrap_or(json!(""))});
+                    if m.get("open") == Some(&json!(true)) {
+                        m.insert("open".into(), json!(false));
+                        m.insert("reply".into(), r.clone());
+                    }
+                    if let Some(Value::Array(list)) = m.get_mut("replies") {
+                        list.push(r);
+                    }
                 }
             }
             _ => {}
