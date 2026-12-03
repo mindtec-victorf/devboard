@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 - **Backup in git.** `devboard backup --to <folder>` writes the boards as text into a git folder and commits
   (and pushes, with a remote); the page and the desktop app repeat it within a minute of any change.
   `devboard backup` runs it now and `--off` stops it.
