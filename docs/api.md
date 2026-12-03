@@ -79,7 +79,7 @@ Served by `devboard serve` (port 8765 by default) and by the desktop app. Answer
 | `GET /api/b/<board>/pending` | Blocked and waiting cards |
 | `GET /api/b/<board>/inbox` · `/requests` · `/claims` | Messages for agents · for the person · active claims |
 | `GET /api/search?q=<query>` | `[{board, card}]`, same query words as `search` |
-| `GET /api/rev` | A number that changes whenever anything changes (cheap polling) |
+| `GET /api/rev?board=<board>` | `{rev}`, a number that changes whenever the board changes (cheap polling) |
 | `GET /api/events?since=<seq>` | Server-Sent Events: one event per change, from `since` on |
 
 ### Write
